@@ -1,0 +1,15 @@
+
+{
+  "name": "hide-and-seek-online-fa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Persian online hide and seek game",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
