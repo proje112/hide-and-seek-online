@@ -1,0 +1,830 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>قایم‌باشک آنلاین</title>
+<script src="/socket.io/socket.io.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap');
+
+:root {
+  --green:#19e68c;
+  --dark:#07130f;
+  --panel:#10231b;
+  --muted:#91a99b;
+  --border:#244536;
+}
+
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  min-height:100vh;
+  background:
+    radial-gradient(ellipse at top,#163c29 0%,transparent 55%),
+    var(--dark);
+  color:white;
+  font-family:Vazirmatn,sans-serif;
+}
+
+button,input { font-family:inherit; }
+
+button {
+  cursor:pointer;
+  border:0;
+  transition:.2s;
+}
+
+button:active { transform:scale(.96); }
+
+header {
+  padding:22px 15px;
+  text-align:center;
+  border-bottom:1px solid var(--border);
+  background:#091a12cc;
+}
+
+.logo {
+  color:var(--green);
+  font-size:29px;
+  font-weight:900;
+  letter-spacing:2px;
+}
+
+.subtitle {
+  color:var(--muted);
+  font-size:12px;
+  margin-top:3px;
+}
+
+.container {
+  width:min(520px,94%);
+  margin:20px auto;
+}
+
+.panel {
+  background:linear-gradient(145deg,#12281e,#0c1b14);
+  border:1px solid var(--border);
+  border-radius:19px;
+  padding:18px;
+  margin-bottom:15px;
+  box-shadow:0 10px 35px #0005;
+}
+
+h2 {
+  font-size:18px;
+  margin:0 0 15px;
+}
+
+input {
+  width:100%;
+  padding:14px;
+  background:#07150e;
+  color:white;
+  border:1px solid var(--border);
+  border-radius:11px;
+  outline:none;
+  margin-bottom:11px;
+  font-size:15px;
+}
+
+input:focus { border-color:var(--green); }
+
+.main-btn {
+  width:100%;
+  padding:14px;
+  background:var(--green);
+  color:#062014;
+  border-radius:11px;
+  font-weight:900;
+  font-size:15px;
+  margin-top:7px;
+}
+
+.secondary-btn {
+  width:100%;
+  padding:13px;
+  background:#1b3528;
+  color:white;
+  border:1px solid #315b43;
+  border-radius:11px;
+  font-size:14px;
+  margin-top:9px;
+}
+
+.danger-btn {
+  width:100%;
+  padding:12px;
+  background:#481d25;
+  color:#ffb5bd;
+  border-radius:11px;
+  margin-top:9px;
+}
+
+.hidden { display:none!important; }
+
+.status {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-size:12px;
+  color:var(--muted);
+}
+
+.dot {
+  width:8px;
+  height:8px;
+  background:#ffb53d;
+  border-radius:50%;
+}
+
+.dot.online {
+  background:var(--green);
+  box-shadow:0 0 10px var(--green);
+}
+
+.room-code {
+  font-size:28px;
+  font-weight:900;
+  color:var(--green);
+  letter-spacing:5px;
+  text-align:center;
+}
+
+.small {
+  font-size:12px;
+  color:var(--muted);
+  text-align:center;
+}
+
+.player-list {
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:8px;
+}
+
+.player {
+  background:#0a1a12;
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:10px;
+  font-size:13px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+
+.player.me { border-color:var(--green); }
+
+.player-tag {
+  font-size:10px;
+  color:var(--green);
+}
+
+.game-info {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+}
+
+.info-box {
+  flex:1;
+  background:#0a1b12;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:10px 5px;
+  text-align:center;
+}
+
+.info-label {
+  color:var(--muted);
+  font-size:10px;
+}
+
+.info-value {
+  color:var(--green);
+  font-size:19px;
+  font-weight:900;
+}
+
+.message {
+  background:#0a1b12;
+  border:1px solid var(--border);
+  padding:13px;
+  text-align:center;
+  border-radius:12px;
+  color:var(--green);
+  font-size:13px;
+  margin:13px 0;
+  min-height:48px;
+}
+
+.board {
+  display:grid;
+  grid-template-columns:repeat(9,1fr);
+  gap:4px;
+  background:#06130c;
+  padding:7px;
+  border:1px solid #315d43;
+  border-radius:13px;
+  aspect-ratio:1;
+}
+
+.cell {
+  min-width:0;
+  border-radius:5px;
+  background:#193d2b;
+  border:1px solid #28583c;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:clamp(12px,4vw,21px);
+  position:relative;
+}
+
+.cell:nth-child(odd) { background:#143323; }
+
+.cell.me {
+  background:#176d43;
+  border:2px solid var(--green);
+  box-shadow:0 0 10px #19e68c55;
+}
+
+.cell.seeker {
+  background:#6b3920;
+  border:2px solid #ffad53;
+}
+
+.cell.found {
+  background:#3d2530;
+}
+
+.legend {
+  display:flex;
+  justify-content:center;
+  gap:13px;
+  flex-wrap:wrap;
+  margin-top:12px;
+  font-size:11px;
+  color:var(--muted);
+}
+
+.controls {
+  display:grid;
+  grid-template-columns:repeat(3,65px);
+  justify-content:center;
+  gap:7px;
+  margin:18px auto 5px;
+}
+
+.move {
+  height:57px;
+  border-radius:12px;
+  background:#173a28;
+  color:var(--green);
+  border:1px solid #39744e;
+  font-size:22px;
+  font-weight:bold;
+}
+
+.move:disabled {
+  opacity:.3;
+  cursor:not-allowed;
+}
+
+.empty { visibility:hidden; }
+
+.footer {
+  text-align:center;
+  padding:15px;
+  color:#607a6a;
+  font-size:11px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">HIDE & SEEK</div>
+  <div class="subtitle">قایم‌باشک آنلاین | بازی با دوستان</div>
+  <div class="status" style="margin-top:12px">
+    <span class="dot" id="connectionDot"></span>
+    <span id="connectionText">در حال اتصال...</span>
+  </div>
+</header>
+
+<main class="container">
+
+  <section id="homeScreen">
+
+    <div class="panel">
+      <h2>🎮 ورود به بازی</h2>
+      <input id="playerName" maxlength="18" placeholder="نام بازیکن">
+
+      <button class="main-btn" id="createBtn">
+        ✦ ساخت اتاق جدید
+      </button>
+
+      <div style="text-align:center;color:#718b7b;margin:14px">
+        ـــــــ یا ـــــــ
+      </div>
+
+      <input id="roomCodeInput" maxlength="6"
+        placeholder="کد ۶ رقمی اتاق">
+
+      <button class="secondary-btn" id="joinBtn">
+        ورود به اتاق دوستان
+      </button>
+    </div>
+
+    <div class="panel">
+      <h2>📜 قوانین بازی</h2>
+      <div class="small" style="line-height:2.5">
+        👁 یک نفر دنبال‌کننده می‌شود.<br>
+        🌿 بقیه ۱۵ ثانیه فرصت قایم‌شدن دارند.<br>
+        🔎 دنبال‌کننده باید بازیکنان را پیدا کند.<br>
+        🏃 اولین فرد پیدا شده، دور بعد دنبال‌کننده است.
+      </div>
+    </div>
+
+  </section>
+
+  <section id="roomScreen" class="hidden">
+
+    <div class="panel">
+      <div class="small">کد اختصاصی اتاق</div>
+      <div class="room-code" id="roomCode">------</div>
+      <button class="secondary-btn" id="copyCodeBtn">
+        📋 کپی کد اتاق
+      </button>
+    </div>
+
+    <div class="panel">
+      <h2>👥 بازیکنان اتاق</h2>
+      <div class="player-list" id="playerList"></div>
+      <p class="small" id="playerCount"></p>
+
+      <button class="main-btn hidden" id="startBtn">
+        شروع بازی
+      </button>
+
+      <p class="small" id="waitingText">
+        منتظر ورود بازیکنان دیگر...
+      </p>
+    </div>
+
+    <button class="danger-btn" id="leaveRoomBtn">
+      خروج از اتاق
+    </button>
+
+  </section>
+
+  <section id="gameScreen" class="hidden">
+
+    <div class="panel">
+      <div class="game-info">
+        <div class="info-box">
+          <div class="info-label">دور بازی</div>
+          <div class="info-value" id="roundNumber">۱</div>
+        </div>
+
+        <div class="info-box">
+          <div class="info-label">زمان باقی‌مانده</div>
+          <div class="info-value" id="timer">۱۵</div>
+        </div>
+
+        <div class="info-box">
+          <div class="info-label">بازیکنان</div>
+          <div class="info-value" id="gamePlayers">۲</div>
+        </div>
+      </div>
+
+      <div class="message" id="gameMessage">
+        بازی آماده است.
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>🗺️ نقشه بازی</h2>
+      <div class="board" id="board"></div>
+
+      <div class="legend">
+        <span>🟢 شما</span>
+        <span>🔶 دنبال‌کننده</span>
+        <span>🔴 پیدا شده</span>
+        <span>🌿 خانه خالی</span>
+      </div>
+
+      <div class="small" style="margin-top:12px">
+        حرکت فقط در نوبت مجاز است.
+      </div>
+
+      <div class="controls">
+        <button class="move empty" disabled> </button>
+        <button class="move" data-dx="0" data-dy="-1">▲</button>
+        <button class="move empty" disabled> </button>
+
+        <button class="move" data-dx="-1" data-dy="0">◀</button>
+        <button class="move" disabled>●</button>
+        <button class="move" data-dx="1" data-dy="0">▶</button>
+
+        <button class="move empty" disabled> </button>
+        <button class="move" data-dx="0" data-dy="1">▼</button>
+        <button class="move empty" disabled> </button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>🏆 وضعیت بازیکنان</h2>
+      <div class="player-list" id="gamePlayerList"></div>
+
+      <button class="main-btn hidden" id="nextRoundBtn">
+        شروع دور بعدی
+      </button>
+
+      <button class="danger-btn" id="leaveGameBtn">
+        خروج از بازی
+      </button>
+    </div>
+
+  </section>
+
+</main>
+
+<div class="footer">
+  HIDE & SEEK ONLINE · نسخه آزمایشی
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  const socket = io({
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000
+  });
+
+  let currentRoom = null;
+  let roomData = null;
+  let positions = [];
+  let ownId = null;
+  let phase = 'waiting';
+  let seekerId = null;
+  let secondsLeft = 0;
+  let connected = false;
+  let busy = false;
+
+  function showScreen(id) {
+    ['homeScreen','roomScreen','gameScreen'].forEach(screen => {
+      $(screen).classList.toggle('hidden', screen !== id);
+    });
+  }
+
+  function message(text) {
+    $('gameMessage').textContent = text;
+  }
+
+  function notify(text) {
+    alert(text);
+  }
+
+  function setConnection(value) {
+    connected = value;
+    $('connectionDot').classList.toggle('online', value);
+    $('connectionText').textContent =
+      value ? 'اتصال برقرار است' : 'اتصال قطع شده است';
+  }
+
+  socket.on('connect', () => {
+    setConnection(true);
+  });
+
+  socket.on('disconnect', () => {
+    setConnection(false);
+    if (currentRoom) {
+      message('ارتباط قطع شد؛ در حال تلاش برای اتصال مجدد...');
+    }
+  });
+
+  socket.on('connect_error', () => {
+    setConnection(false);
+  });
+
+  function sendWithCallback(event, data) {
+    if (!connected) {
+      notify('اتصال به سرور برقرار نیست.');
+      return;
+    }
+
+    if (busy) return;
+
+    busy = true;
+
+    socket.timeout(8000).emit(event, data, (err, result) => {
+      busy = false;
+
+      if (err) {
+        notify('پاسخی از سرور دریافت نشد. دوباره تلاش کن.');
+        return;
+      }
+
+      if (!result || !result.ok) {
+        notify(result?.error || 'عملیات انجام نشد.');
+        return;
+      }
+
+      if (result.code) {
+        currentRoom = result.code;
+        $('roomCode').textContent = currentRoom;
+        showScreen('roomScreen');
+      }
+    });
+  }
+
+  $('createBtn').onclick = () => {
+    const name = $('playerName').value.trim();
+
+    if (!name) return notify('ابتدا نام خودت را وارد کن.');
+
+    sendWithCallback('room:create', {name});
+  };
+
+  $('joinBtn').onclick = () => {
+    const name = $('playerName').value.trim();
+    const code = $('roomCodeInput').value.trim();
+
+    if (!name) return notify('ابتدا نام خودت را وارد کن.');
+    if (code.length !== 6) return notify('کد اتاق باید ۶ رقم یا حرف داشته باشد.');
+
+    sendWithCallback('room:join', {name, code});
+  };
+
+  $('copyCodeBtn').onclick = async () => {
+    if (!currentRoom) return;
+
+    try {
+      await navigator.clipboard.writeText(currentRoom);
+      notify('کد اتاق کپی شد.');
+    } catch {
+      notify('کپی خودکار ممکن نیست. کد را یادداشت کن: ' + currentRoom);
+    }
+  };
+
+  function updatePlayers(data) {
+    roomData = data;
+    phase = data.phase;
+    seekerId = data.seekerId;
+    secondsLeft = data.secondsLeft || 0;
+
+    $('roomCode').textContent = data.code;
+    $('playerCount').textContent =
+      data.players.length + ' / 8 بازیکن';
+
+    $('gamePlayers').textContent = data.players.length;
+    $('roundNumber').textContent = data.round || 1;
+    $('timer').textContent = secondsLeft;
+
+    const isHost = data.hostId === socket.id;
+
+    $('startBtn').classList.toggle(
+      'hidden',
+      !isHost || data.phase !== 'waiting'
+    );
+
+    $('waitingText').classList.toggle(
+      'hidden',
+      data.phase !== 'waiting'
+    );
+
+    $('nextRoundBtn').classList.toggle(
+      'hidden',
+      !isHost || data.phase !== 'roundEnd'
+    );
+
+    const list = data.players.map(p => {
+      let tag = '';
+
+      if (p.id === data.seekerId) tag = 'دنبال‌کننده';
+      else if (p.found) tag = 'پیدا شده';
+      else if (p.id === socket.id) tag = 'شما';
+
+      return `
+        <div class="player ${p.id === socket.id ? 'me' : ''}">
+          <span>${escapeHTML(p.name)}</span>
+          <span class="player-tag">${tag}</span>
+        </div>
+      `;
+    }).join('');
+
+    $('playerList').innerHTML = list;
+    $('gamePlayerList').innerHTML = list;
+
+    if (data.phase === 'waiting') {
+      showScreen('roomScreen');
+    } else {
+      showScreen('gameScreen');
+    }
+
+    updateControls();
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+      '&':'&amp;',
+      '<':'&lt;',
+      '>':'&gt;',
+      '"':'&quot;',
+      "'":'&#39;'
+    })[char]);
+  }
+
+  socket.on('room:update', updatePlayers);
+
+  socket.on('round:started', data => {
+    phase = 'hiding';
+    seekerId = data.seekerId;
+    secondsLeft = data.seconds;
+    $('timer').textContent = secondsLeft;
+
+    message(
+      socket.id === seekerId
+        ? '👁 چشم‌ها بسته است! منتظر بمان تا بقیه قایم شوند.'
+        : '🌿 فرصت داری قایم شوی! حرکت کن.'
+    );
+
+    showScreen('gameScreen');
+    updateControls();
+  });
+
+  socket.on('round:search', data => {
+    phase = 'searching';
+    seekerId = data.seekerId;
+    secondsLeft = data.seconds;
+
+    message(
+      socket.id === seekerId
+        ? '🔎 حالا وقت پیدا کردن بقیه است!'
+        : '🤫 مراقب باش! دنبال‌کننده در حال جست‌وجو است.'
+    );
+
+    updateControls();
+  });
+
+  socket.on('round:timeout', data => {
+    phase = 'roundEnd';
+    message('⏰ زمان جست‌وجو تمام شد! دور بعد آماده است.');
+    updateControls();
+  });
+
+  socket.on('player:found', data => {
+    phase = 'roundEnd';
+
+    message('🎯 ' + data.foundName + ' پیدا شد! او دنبال‌کننده دور بعد است.');
+
+    updateControls();
+  });
+
+  socket.on('game:notice', text => {
+    message(text);
+  });
+
+  socket.on('game:error', text => {
+    notify(text);
+  });
+
+  socket.on('game:positions', data => {
+    positions = data.visible || [];
+    ownId = data.ownId;
+    phase = data.phase;
+    drawBoard();
+    updateControls();
+  });
+
+  function drawBoard() {
+    const board = $('board');
+    board.innerHTML = '';
+
+    const size = roomData?.boardSize || 9;
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+
+        const player = positions.find(p =>
+          p.pos && p.pos.x === x && p.pos.y === y
+        );
+
+        if (player) {
+          if (player.id === ownId) {
+            cell.classList.add('me');
+            cell.textContent = '🟢';
+          } else if (player.id === seekerId) {
+            cell.classList.add('seeker');
+            cell.textContent = '🔶';
+          } else if (player.found) {
+            cell.classList.add('found');
+            cell.textContent = '🔴';
+          } else {
+            cell.textContent = '●';
+          }
+        }
+
+        board.appendChild(cell);
+      }
+    }
+  }
+
+  function canMove() {
+    if (!roomData) return false;
+
+    if (phase === 'hiding') {
+      return socket.id !== seekerId;
+    }
+
+    if (phase === 'searching') {
+      return socket.id === seekerId;
+    }
+
+    return false;
+  }
+
+  function updateControls() {
+    const allowed = canMove();
+
+    document.querySelectorAll('.move[data-dx]').forEach(button => {
+      button.disabled = !allowed;
+    });
+  }
+
+  function move(dx, dy) {
+    if (!connected || !canMove()) return;
+
+    socket.emit('player:move', {dx, dy});
+  }
+
+  document.querySelectorAll('.move[data-dx]').forEach(button => {
+    button.addEventListener('click', () => {
+      move(
+        Number(button.dataset.dx),
+        Number(button.dataset.dy)
+      );
+    });
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'ArrowUp') move(0,-1);
+    if (event.key === 'ArrowDown') move(0,1);
+    if (event.key === 'ArrowLeft') move(-1,0);
+    if (event.key === 'ArrowRight') move(1,0);
+  });
+
+  $('startBtn').onclick = () => {
+    if (!connected) return notify('اتصال برقرار نیست.');
+    socket.emit('game:start');
+  };
+
+  $('nextRoundBtn').onclick = () => {
+    if (!connected) return notify('اتصال برقرار نیست.');
+    socket.emit('game:nextRound');
+  };
+
+  function leave() {
+    if (!currentRoom) {
+      showScreen('homeScreen');
+      return;
+    }
+
+    if (!connected) {
+      notify('ابتدا اتصال اینترنت را بررسی کن.');
+      return;
+    }
+
+    socket.emit('room:leave');
+  }
+
+  $('leaveRoomBtn').onclick = leave;
+  $('leaveGameBtn').onclick = leave;
+
+  socket.on('room:left', () => {
+    currentRoom = null;
+    roomData = null;
+    positions = [];
+    showScreen('homeScreen');
+  });
+
+  setConnection(socket.connected);
+  showScreen('homeScreen');
+})();
+</script>
+
+</body>
+</html>
