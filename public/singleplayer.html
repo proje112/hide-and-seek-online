@@ -1,0 +1,2009 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0014">
+<title>🎮 قایم باشک</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow-x: hidden; touch-action: manipulation; }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: #0a0014;
+    background-image:
+      radial-gradient(circle at 20% 30%, rgba(157,0,255,0.25), transparent 40%),
+      radial-gradient(circle at 80% 70%, rgba(0,255,136,0.2), transparent 40%);
+    min-height: 100vh;
+    display: flex; justify-content: center; align-items: center;
+    padding: 12px; color: #fff;
+  }
+  .container {
+    background: #100020;
+    border-radius: 18px; padding: 18px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    border: 1px solid rgba(0,255,136,0.25);
+    max-width: 750px; width: 100%;
+  }
+  h1 {
+    text-align: center; font-size: 1.5em; margin-bottom: 10px;
+    color: #00ff88;
+    text-shadow: 0 0 10px #00ff88, 0 0 20px #00ff88;
+    letter-spacing: 2px;
+  }
+  .top-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; gap: 6px; flex-wrap: wrap;
+  }
+  .badge-group { display: flex; gap: 5px; flex-wrap: wrap; }
+  .mode-badge {
+    background: #0080ff;
+    padding: 4px 9px; border-radius: 14px;
+    font-size: 0.7em; font-weight: bold;
+  }
+  .mode-badge.stage { background: #ff8800; }
+  .mode-badge.boss { background: #ff0066; }
+  .mode-badge.endless { background: #9d00ff; }
+  .mode-badge.daily { background: #00aa55; }
+  .icon-btn {
+    background: rgba(0,255,136,0.1);
+    border: 1px solid rgba(0,255,136,0.4);
+    color: #00ff88; width: 36px; height: 36px;
+    border-radius: 8px; cursor: pointer; font-size: 1em;
+    transition: background 0.15s;
+  }
+  .icon-btn:active { background: rgba(0,255,136,0.3); }
+  .stats {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    gap: 6px; margin-bottom: 10px;
+  }
+  .stat {
+    background: rgba(0,255,136,0.08);
+    border-radius: 8px; padding: 6px 3px;
+    text-align: center;
+    border: 1px solid rgba(0,255,136,0.25);
+  }
+  .stat-label { font-size: 0.55em; color: #00ff88; margin-bottom: 2px; opacity: 0.8; }
+  .stat-value { font-size: 1em; font-weight: bold; color: #00ff88; }
+  .stat-value.warn { color: #ffd700; }
+  .stat-value.danger { color: #ff0066; }
+  .boss-bar-wrap {
+    background: rgba(0,0,0,0.5);
+    border-radius: 8px; padding: 8px 12px;
+    margin-bottom: 10px;
+    border: 1px solid rgba(255,0,102,0.5);
+  }
+  .boss-name {
+    font-size: 0.8em; font-weight: bold; color: #ff0066;
+    margin-bottom: 4px; text-align: center;
+  }
+  .boss-bar {
+    height: 12px; background: rgba(0,0,0,0.5);
+    border-radius: 6px; overflow: hidden;
+  }
+  .boss-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ff0066, #cc0000);
+    transition: width 0.3s;
+  }
+  .timer-bar {
+    height: 5px; background: rgba(0,255,136,0.1);
+    border-radius: 3px; overflow: hidden; margin-bottom: 10px;
+  }
+  .timer-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00ff88, #ffd700, #ff0066);
+    transition: width 0.1s linear;
+  }
+  .board-wrap { position: relative; margin-bottom: 8px; }
+  .board {
+    display: grid; gap: 3px; aspect-ratio: 1;
+    padding: 6px;
+    background: rgba(0,0,0,0.6);
+    border-radius: 10px;
+    box-shadow: inset 0 0 20px rgba(0,255,136,0.08);
+    border: 1px solid rgba(0,255,136,0.15);
+  }
+  .board.frozen { filter: hue-rotate(180deg) brightness(0.8); }
+  .board.boss-rage { box-shadow: inset 0 0 20px rgba(255,0,102,0.3); }
+  .cell {
+    background: rgba(0,255,136,0.05);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1em;
+    border: 1px solid rgba(0,255,136,0.12);
+    position: relative; aspect-ratio: 1;
+  }
+  .cell.player {
+    background: #00ff88;
+    box-shadow: 0 0 15px rgba(0,255,136,0.8);
+    z-index: 2;
+  }
+  .cell.player2 {
+    background: #00d4ff;
+    box-shadow: 0 0 15px rgba(0,212,255,0.8);
+    z-index: 2;
+  }
+  .cell.found {
+    background: rgba(255,215,0,0.25);
+    border-color: #ffd700;
+  }
+  .cell.hint {
+    background: #ff0066;
+    animation: hintBlink 0.3s ease-in-out 3;
+  }
+  @keyframes hintBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .cell.revealed {
+    background: rgba(255,0,102,0.3);
+    border: 2px solid #ff0066;
+  }
+  .cell.powerup {
+    background: rgba(255,215,0,0.4);
+    border-color: #ffd700;
+  }
+  .cell.boss {
+    background: #cc0000;
+    box-shadow: 0 0 15px rgba(255,0,102,0.9);
+    font-size: 1.3em;
+  }
+  .cell.boss-damaged { background: #660000; }
+  .cell.trap {
+    background: rgba(157,0,255,0.4);
+    border-color: #9d00ff;
+  }
+  .sensor {
+    text-align: center; padding: 6px; border-radius: 6px;
+    margin-bottom: 6px; font-weight: bold; font-size: 0.8em;
+  }
+  .sensor.hot { background: rgba(255,0,102,0.3); color: #ff0066; }
+  .sensor.warm { background: rgba(255,215,0,0.3); color: #ffd700; }
+  .sensor.cold { background: rgba(0,212,255,0.3); color: #00d4ff; }
+  .message {
+    text-align: center; padding: 8px;
+    background: rgba(0,255,136,0.08);
+    border-radius: 6px; margin-bottom: 8px;
+    min-height: 36px; display: flex;
+    align-items: center; justify-content: center;
+    font-weight: bold; font-size: 0.8em;
+    color: #00ff88;
+    border: 1px solid rgba(0,255,136,0.25);
+  }
+  .active-effects {
+    display: flex; gap: 4px; justify-content: center;
+    flex-wrap: wrap; margin-bottom: 6px; min-height: 22px;
+  }
+  .effect-badge {
+    background: #ff8800;
+    padding: 2px 8px; border-radius: 10px;
+    font-size: 0.65em; font-weight: bold;
+    color: #000;
+  }
+  .controls {
+    display: flex; gap: 6px; justify-content: center;
+    flex-wrap: wrap; margin-bottom: 8px;
+  }
+  .btn {
+    background: #cc0000;
+    border: 1px solid rgba(255,0,102,0.5);
+    color: #fff;
+    padding: 8px 14px; border-radius: 8px;
+    font-size: 0.8em; font-weight: bold;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.15s;
+  }
+  .btn:active:not(:disabled) { background: #ff0066; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.hint-btn { background: #cc8800; }
+  .btn.hint-btn:active:not(:disabled) { background: #ffaa00; }
+  .btn.small { padding: 6px 11px; font-size: 0.75em; }
+  .btn.success { background: #00aa55; color: #000; }
+  .btn.success:active { background: #00ff88; }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 55px);
+    grid-template-rows: repeat(2, 55px);
+    gap: 5px; justify-content: center;
+  }
+  .dpad button {
+    background: rgba(0,255,136,0.1);
+    border: 2px solid rgba(0,255,136,0.35);
+    color: #00ff88; border-radius: 8px; font-size: 1.2em;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.1s;
+  }
+  .dpad button:active {
+    background: rgba(0,255,136,0.4);
+    transform: scale(0.95);
+  }
+  .dpad .up { grid-column: 2; grid-row: 1; }
+  .dpad .left { grid-column: 1; grid-row: 2; }
+  .dpad .down { grid-column: 2; grid-row: 2; }
+  .dpad .right { grid-column: 3; grid-row: 2; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.92);
+    display: none; align-items: center; justify-content: center;
+    z-index: 100; padding: 20px;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: #1a0028;
+    padding: 22px; border-radius: 16px;
+    text-align: center; max-width: 460px; width: 100%;
+    border: 1px solid rgba(0,255,136,0.35);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+    max-height: 90vh; overflow-y: auto;
+  }
+  .modal h2 { font-size: 1.5em; margin-bottom: 10px; color: #00ff88; }
+  .modal .score-big { font-size: 2.1em; color: #00ff88; margin: 10px 0; font-weight: bold; }
+  .modal p { margin: 5px 0; color: #aaa; font-size: 0.85em; }
+  .stars { font-size: 1.7em; margin: 8px 0; letter-spacing: 5px; }
+  .star { opacity: 0.25; }
+  .star.active { opacity: 1; }
+  .stage-map {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px; margin: 15px 0;
+  }
+  .stage-node {
+    aspect-ratio: 1; border-radius: 8px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    font-weight: bold; cursor: pointer;
+    border: 2px solid transparent;
+  }
+  .stage-node.unlocked {
+    background: rgba(0,255,136,0.15);
+    border-color: rgba(0,255,136,0.5);
+  }
+  .stage-node.locked {
+    background: rgba(255,255,255,0.04);
+    border-color: rgba(255,255,255,0.08);
+    opacity: 0.4; cursor: not-allowed;
+  }
+  .stage-node.boss-node.unlocked {
+    background: rgba(255,0,102,0.2);
+    border-color: rgba(255,0,102,0.6);
+  }
+  .stage-node.current {
+    border-color: #ffd700;
+    box-shadow: 0 0 12px rgba(255,215,0,0.6);
+  }
+  .stage-num { font-size: 1.2em; color: #00ff88; }
+  .stage-stars { font-size: 0.65em; margin-top: 2px; }
+  .stage-boss-icon { font-size: 1.4em; }
+  .achievements-list { max-height: 300px; overflow-y: auto; margin: 12px 0; }
+  .achievement {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px; background: rgba(0,255,136,0.05);
+    border-radius: 8px; margin-bottom: 6px; text-align: right;
+    border: 1px solid rgba(0,255,136,0.1);
+  }
+  .achievement.unlocked {
+    background: rgba(255,215,0,0.15);
+    border-color: rgba(255,215,0,0.4);
+  }
+  .achievement.locked { opacity: 0.4; }
+  .ach-icon { font-size: 1.6em; }
+  .ach-info { flex: 1; }
+  .ach-name { font-weight: bold; font-size: 0.85em; color: #00ff88; }
+  .ach-desc { font-size: 0.7em; color: #aaa; }
+  .stat-card {
+    background: rgba(0,255,136,0.06);
+    padding: 10px; border-radius: 8px;
+    margin: 6px 0; display: flex;
+    justify-content: space-between; align-items: center;
+    border: 1px solid rgba(0,255,136,0.15);
+  }
+  .stat-card-value { color: #00ff88; font-weight: bold; font-size: 1.1em; }
+  .game-mode-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; margin: 12px 0;
+  }
+  .gm-card {
+    padding: 14px 8px; border-radius: 10px;
+    cursor: pointer;
+    border: 2px solid rgba(0,255,136,0.15);
+    background: rgba(0,255,136,0.04);
+    text-align: center;
+  }
+  .gm-card.selected {
+    border-color: #00ff88;
+    background: rgba(0,255,136,0.15);
+  }
+  .gm-icon { font-size: 2em; margin-bottom: 5px; }
+  .gm-name { font-weight: bold; font-size: 0.9em; color: #00ff88; }
+  .gm-desc { font-size: 0.7em; color: #aaa; margin-top: 3px; }
+  .info-box {
+    background: rgba(0,255,136,0.08);
+    border: 1px solid rgba(0,255,136,0.3);
+    padding: 12px; border-radius: 8px;
+    margin: 12px 0;
+  }
+  .info-box p { margin: 5px 0; font-size: 0.85em; }
+  .info-box.endless { background: rgba(157,0,255,0.1); border-color: rgba(157,0,255,0.35); }
+  .info-box.daily { background: rgba(0,255,136,0.1); border-color: rgba(0,255,136,0.35); }
+  .settings-panel {
+    background: rgba(0,255,136,0.04);
+    border: 1px solid rgba(0,255,136,0.25);
+    border-radius: 10px;
+    padding: 12px;
+    margin: 12px 0;
+  }
+  .settings-panel h3 { color: #00ff88; font-size: 0.9em; margin-bottom: 10px; }
+  .slider-row {
+    display: flex; align-items: center;
+    gap: 10px; margin: 8px 0;
+    font-size: 0.85em;
+  }
+  .slider-row label { flex: 0 0 auto; color: #00ff88; min-width: 100px; }
+  .slider-row input[type="range"] {
+    flex: 1; height: 4px; background: rgba(0,255,136,0.2);
+    border-radius: 2px; outline: none;
+    -webkit-appearance: none; appearance: none;
+  }
+  .slider-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 16px; height: 16px; background: #00ff88;
+    border-radius: 50%; cursor: pointer;
+  }
+  .slider-value { color: #00ff88; font-weight: bold; min-width: 40px; text-align: center; }
+  .lang-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 8px; margin: 12px 0;
+  }
+  .lang-card {
+    padding: 10px; border-radius: 8px;
+    background: rgba(0,255,136,0.04);
+    border: 2px solid rgba(0,255,136,0.15);
+    cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .lang-card.selected {
+    border-color: #00ff88;
+    background: rgba(0,255,136,0.15);
+  }
+  .lang-flag { font-size: 1.5em; }
+  .lang-name { font-weight: bold; font-size: 0.9em; color: #00ff88; }
+  @media (max-width: 500px) {
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    h1 { font-size: 1.1em; }
+    .container { padding: 12px; }
+    .lang-grid { grid-template-columns: 1fr; }
+  }
+  @supports (padding: max(0px)) {
+    body {
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1 id="title">🎮 قایم باشک</h1>
+  <div class="top-bar">
+    <div class="badge-group">
+      <span class="mode-badge" id="modeBadge">🎯 تکی</span>
+      <span class="mode-badge stage" id="stageBadge">🗺️ مرحله ۱</span>
+    </div>
+    <div style="display:flex;gap:4px">
+      <button class="icon-btn" onclick="showModeSelect()">🎮</button>
+      <button class="icon-btn" onclick="showMap()">🗺️</button>
+      <button class="icon-btn" onclick="showAchievements()">🏆</button>
+      <button class="icon-btn" onclick="showLeaderboard()">🏅</button>
+      <button class="icon-btn" onclick="showStats()">📊</button>
+      <button class="icon-btn" onclick="showSettings()">⚙️</button>
+      <button class="icon-btn" onclick="showLanguages()">🌐</button>
+      <button class="icon-btn" onclick="toggleSound()" id="soundBtn">🔊</button>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label" id="lblTime">⏱️ زمان</div><div class="stat-value" id="time">90</div></div>
+    <div class="stat"><div class="stat-label" id="lblScore">🎯 امتیاز</div><div class="stat-value" id="score">0</div></div>
+    <div class="stat"><div class="stat-label" id="lblMoves">👣 حرکت</div><div class="stat-value" id="moves">0</div></div>
+    <div class="stat"><div class="stat-label" id="lblHints">💡 راهنما</div><div class="stat-value" id="hints">3</div></div>
+    <div class="stat"><div class="stat-label" id="lblEnergy">⚡ انرژی</div><div class="stat-value" id="energy">50</div></div>
+  </div>
+
+  <div class="boss-bar-wrap" id="bossBar" style="display:none">
+    <div class="boss-name" id="bossName">👹 باس</div>
+    <div class="boss-bar"><div class="boss-fill" id="bossFill" style="width:100%"></div></div>
+  </div>
+
+  <div class="timer-bar"><div class="timer-fill" id="timerFill" style="width:100%"></div></div>
+  <div class="active-effects" id="effects"></div>
+  <div class="board-wrap"><div class="board" id="board"></div></div>
+  <div class="sensor cold" id="sensor">❄️ هنوز دوری ازشون</div>
+  <div class="message" id="message">آماده‌ای؟ یه حرکت بزن!</div>
+
+  <div class="controls">
+    <button class="btn hint-btn small" id="hintBtn" onclick="useHint()">💡 راهنما (H)</button>
+    <button class="btn small" onclick="restart()">🔄 شروع مجدد</button>
+  </div>
+
+  <div class="dpad">
+    <button class="up" onclick="move(-1,0)">⬆️</button>
+    <button class="left" onclick="move(0,-1)">⬅️</button>
+    <button class="down" onclick="move(1,0)">⬇️</button>
+    <button class="right" onclick="move(0,1)">➡️</button>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay">
+  <div class="modal">
+    <h2 id="modalTitle">🏆 مرحله تموم شد!</h2>
+    <div class="stars" id="modalStars"></div>
+    <div class="score-big" id="modalScore">0</div>
+    <p id="modalDetail"></p>
+    <div style="display:flex;gap:8px;margin-top:15px;justify-content:center;flex-wrap:wrap">
+      <button class="btn success" id="nextBtn" onclick="nextStage()">➡️ مرحله بعد</button>
+      <button class="btn small" id="retryBtn" onclick="restart()">🔄 تلاش مجدد</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="modeSelectOverlay">
+  <div class="modal">
+    <h2 id="lblSelectMode">🎮 حالت بازی</h2>
+    <div class="game-mode-grid">
+      <div class="gm-card" data-gm="campaign" onclick="selectGameMode('campaign')">
+        <div class="gm-icon">🗺️</div><div class="gm-name" id="lblCampaign">ماجراجویی</div><div class="gm-desc" id="lblCampaignDesc">۱۰ مرحله</div>
+      </div>
+      <div class="gm-card" data-gm="endless" onclick="selectGameMode('endless')">
+        <div class="gm-icon">♾️</div><div class="gm-name" id="lblEndless">Endless</div><div class="gm-desc" id="lblEndlessDesc">بی‌نهایت</div>
+      </div>
+      <div class="gm-card" data-gm="daily" onclick="selectGameMode('daily')">
+        <div class="gm-icon">📅</div><div class="gm-name" id="lblDaily">روزانه</div><div class="gm-desc" id="lblDailyDesc">یکسان</div>
+      </div>
+      <div class="gm-card" data-gm="coop" onclick="selectGameMode('coop')">
+        <div class="gm-icon">👥</div><div class="gm-name" id="lblCoop">همکاری</div><div class="gm-desc" id="lblCoopDesc">۲ نفره</div>
+      </div>
+    </div>
+    <div id="modeDescription"></div>
+    <button class="btn success" onclick="applyGameMode()" style="margin-top:12px;width:100%" id="lblStart">✅ شروع</button>
+  </div>
+</div>
+
+<div class="overlay" id="mapOverlay">
+  <div class="modal">
+    <h2 id="lblMapTitle">🗺️ نقشه مراحل</h2>
+    <p style="font-size:0.85em;color:#aaa" id="lblMapDesc">هر مرحله رو که تموم کنی، بعدی باز می‌شه!</p>
+    <div class="stage-map" id="stageMap"></div>
+    <button class="btn" onclick="closeModal('mapOverlay')" id="lblClose1">بستن</button>
+  </div>
+</div>
+
+<div class="overlay" id="leaderboardOverlay">
+  <div class="modal">
+    <h2 id="lblLeaderboardTitle">🏅 جدول امتیازات</h2>
+    <div id="leaderboard" style="margin:12px 0"></div>
+    <button class="btn" onclick="closeModal('leaderboardOverlay')" id="lblClose2">بستن</button>
+  </div>
+</div>
+
+<div class="overlay" id="achievementsOverlay">
+  <div class="modal">
+    <h2 id="lblAchievementsTitle">🏆 دستاوردها</h2>
+    <div class="achievements-list" id="achievementsList"></div>
+    <button class="btn" onclick="closeModal('achievementsOverlay')" id="lblClose3">بستن</button>
+  </div>
+</div>
+
+<div class="overlay" id="statsOverlay">
+  <div class="modal">
+    <h2 id="lblStatsTitle">📊 آمار کلی</h2>
+    <div id="statsList"></div>
+    <button class="btn" onclick="closeModal('statsOverlay')" id="lblClose4">بستن</button>
+  </div>
+</div>
+
+<div class="overlay" id="settingsOverlay">
+  <div class="modal">
+    <h2 id="lblSettingsTitle">⚙️ تنظیمات</h2>
+    <div class="settings-panel">
+      <h3 id="lblMusicTitle">🎵 موسیقی</h3>
+      <div class="slider-row">
+        <label id="lblMusicVol">حجم موسیقی</label>
+        <input type="range" id="musicVolume" min="0" max="100" value="30" oninput="updateMusicVolume(this.value)">
+        <span class="slider-value" id="musicVolVal">30%</span>
+      </div>
+      <div class="slider-row">
+        <label id="lblSfxVol">حجم افکت‌ها</label>
+        <input type="range" id="sfxVolume" min="0" max="100" value="50" oninput="updateSfxVolume(this.value)">
+        <span class="slider-value" id="sfxVolVal">50%</span>
+      </div>
+    </div>
+    <div class="settings-panel">
+      <h3 id="lblGameplayTitle">🎮 گیم‌پلی</h3>
+      <div class="slider-row">
+        <label id="lblMusicOn">موسیقی پس‌زمینه</label>
+        <button class="btn small" id="musicToggleBtn" onclick="toggleMusic()">🔊 روشن</button>
+      </div>
+      <div class="slider-row">
+        <label id="lblVibration">لرزش (موبایل)</label>
+        <button class="btn small" id="vibrationToggleBtn" onclick="toggleVibration()">📳 روشن</button>
+      </div>
+    </div>
+    <button class="btn" onclick="closeModal('settingsOverlay')" id="lblClose5">بستن</button>
+  </div>
+</div>
+
+<div class="overlay" id="languagesOverlay">
+  <div class="modal">
+    <h2 id="lblLangTitle">🌐 زبان</h2>
+    <div class="lang-grid" id="langGrid"></div>
+    <button class="btn" onclick="closeModal('languagesOverlay')" id="lblClose6">بستن</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// 🌐 ترجمه‌ها
+// ═══════════════════════════════════════════════════════════
+const TRANSLATIONS = {
+  fa: {
+    title:'🎮 قایم باشک', time:'⏱️ زمان', score:'🎯 امتیاز', moves:'👣 حرکت', hints:'💡 راهنما', energy:'⚡ انرژی',
+    solo:'🎯 تکی', coop:'👥 همکاری', endless:'♾️ Endless', daily:'📅 روزانه', stage:'🗺️ مرحله', wave:'♾️ موج',
+    ready:'آماده‌ای؟ یه حرکت بزن!',
+    campaignName:'ماجراجویی', campaignDesc:'۱۰ مرحله', endlessName:'Endless', endlessDesc:'بی‌نهایت',
+    dailyName:'روزانه', dailyDesc:'یکسان', coopName:'همکاری', coopDesc:'۲ نفره',
+    selectMode:'🎮 حالت بازی', start:'✅ شروع', close:'بستن',
+    mapTitle:'🗺️ نقشه مراحل', mapDesc:'هر مرحله رو که تموم کنی، بعدی باز می‌شه!',
+    leaderboardTitle:'🏅 جدول امتیازات', achievementsTitle:'🏆 دستاوردها', statsTitle:'📊 آمار کلی',
+    settingsTitle:'⚙️ تنظیمات', musicTitle:'🎵 موسیقی', musicVol:'حجم موسیقی', sfxVol:'حجم افکت‌ها',
+    gameplayTitle:'🎮 گیم‌پلی', musicOn:'موسیقی پس‌زمینه', vibration:'لرزش (موبایل)',
+    langTitle:'🌐 زبان', hintBtn:'💡 راهنما (H)', restartBtn:'🔄 شروع مجدد',
+    retryBtn:'🔄 تلاش مجدد', nextBtn:'➡️ مرحله بعد', nextWave:'➡️ موج',
+    sensorHot:'🔥 خیلی نزدیکی!', sensorWarm:'🌡️ یه نفر نزدیکه...', sensorCold:'❄️ هنوز دوری ازشون',
+    noScore:'هنوز امتیازی ثبت نشده! 🎮', stageWon:'🏆 مرحله تموم شد!', stageLost:'💀 زمان تموم شد!',
+    allStagesDone:'👑 همه مراحل تموم شد!', championMsg:'🎉 تو قهرمان نهایی هستی!',
+    dailyWon:'📅 چالش روزانه تموم شد!', dailyLost:'چالش امروز رو باختی!',
+    waveWon:'تموم شد!', scoreThisWave:'امتیاز این موج:', bestWave:'🏆 بهترین رکورد موج:', bestScore:'💯 بهترین امتیاز کل:',
+    remainingTime:'⏱️ زمان باقی‌مانده:', movesMade:'👣 حرکت:', todayDate:'تاریخ:', bestToday:'🏆 بهترین امتیاز امروز:',
+    daysCompleted:'📅 روزهای تکمیل شده:', remainingHides:'نفر هنوز مخفی بودن', bossAlive:' + باس هنوز زنده‌ست!',
+    outOfBoard:'🚫 نمی‌تونی از خونه بیرون بری!', otherPlayerThere:'🚫 بازیکن دیگه اونجاست!',
+    energyOut:'😫 انرژی تموم شد!', foundPerson:'🎉 یه نفر رو گرفتی! (+100)',
+    hitBoss:'⚔️ به باس ضربه زدی!', bossDefeated:'🎉 باس شکست خورد! +500',
+    trapHit:'💀 تله! -۱۵ انرژی، -۵۰ امتیاز', frozenMsg:'❄️ مخفی‌ها یخ زدن!',
+    hintMsg:'💡 نزدیک‌ترین مخفی', hintFar:'خونه دورتره! (-30)', allFound:'🎯 همه رو پیدا کردی!',
+    powerupFreeze:'❄️ پاورآپ: مخفی‌ها ۵ حرکت یخ زدن!', powerupXray:'👁️ پاورآپ: اشعه ایکس فعال شد!',
+    powerupTime:'⏰ پاورآپ: ۱۰ ثانیه اضافه شد!', powerupEnergy:'⚡ پاورآپ: ۱۵ انرژی اضافه شد!',
+    achUnlocked:'🏆 دستاورد جدید:',
+    campaignInfo1:'🗺️ ماجراجویی: ۱۰ مرحله', campaignInfo2:'در مرحله ۵ و ۱۰ باس‌فایت داری!',
+    endlessInfo1:'♾️ Endless: بی‌نهایت موج — هر موج خانه‌ها و مخفی‌ها بیشتر!', endlessInfo2:'🏆 رکورد فعلی: موج', endlessInfo3:'💯 بهترین امتیاز:', endlessInfo4:'👹 باس هر ۵ موج!',
+    dailyInfo1:'📅 چالش روزانه:', dailyInfo2:'همه بازیکنان جهان یه چالش یکسان دارن!',
+    dailyInfo3:'✅ امروز تکمیل کردی!', dailyInfo4:'⏳ هنوز تکمیل نکردی', dailyInfo5:'🏆 بهترین امتیاز امروز:',
+    coopInfo1:'👥 همکاری: ۲ بازیکن روی یه تخته', coopInfo2:'🧍 بازیکن ۱: WASD', coopInfo3:'🧑 بازیکن ۲: فلش‌ها', coopInfo4:'🤝 با هم مخفی‌ها و باس‌ها رو شکست بدید!',
+    statGames:'🎮 تعداد بازی‌ها', statWins:'🏆 تعداد بردها', statWinRate:'📊 درصد برد',
+    statMoves:'👣 مجموع حرکت‌ها', statScore:'💯 مجموع امتیاز', statBestWave:'♾️ بهترین موج Endless',
+    statBestScore:'💎 بهترین امتیاز Endless', statDailyDays:'📅 روزهای چالش تکمیل شده', statAchievements:'🏆 دستاوردهای باز شده',
+    achFirstWin:'اولین پیروزی', achFirstWinDesc:'اولین مرحله رو ببر', achBossSlayer:'باس‌کش', achBossSlayerDesc:'اولین باس رو شکست بده',
+    achFinalBoss:'پادشاه', achFinalBossDesc:'باس نهایی رو شکست بده', achSpeedster:'برق‌آسا', achSpeedsterDesc:'زیر ۳۰ ثانیه تموم کن',
+    achPerfect:'بی‌نقص', achPerfectDesc:'بدون راهنما ببر', achCollector:'کلکسیونر', achCollectorDesc:'۱۰ پاورآپ جمع کن',
+    achAllStages:'فاتح', achAllStagesDesc:'همه ۱۰ مرحله', achCoopMaster:'همکار', achCoopMasterDesc:'یه مرحله coop ببر',
+    achEndless10:'بی‌نهایت‌رو', achEndless10Desc:'۱۰ موج Endless', achEndless20:'افسانه‌ای', achEndless20Desc:'۲۰ موج Endless',
+    achEndless30:'خدای Endless', achEndless30Desc:'۳۰ موج Endless', achDailyWin:'روزانه‌کار', achDailyWinDesc:'چالش روزانه رو ببر',
+    achDaily3:'منظم', achDaily3Desc:'۳ روز متوالی چالش', nextStage:'➡️ مرحله', nextWaveBtn:'➡️ موج',
+    retryText:'🔄 تلاش مجدد', vibrationOn:'📳 روشن', vibrationOff:'📴 خاموش',
+    musicBtnOn:'🔊 روشن', musicBtnOff:'🔇 خاموش',
+    waveSizeInfo:'📐 اندازه:', waveHidesInfo:'👥 مخفی:',
+  },
+  en: {
+    title:'🎮 Hide & Seek', time:'⏱️ Time', score:'🎯 Score', moves:'👣 Moves', hints:'💡 Hints', energy:'⚡ Energy',
+    solo:'🎯 Solo', coop:'👥 Coop', endless:'♾️ Endless', daily:'📅 Daily', stage:'🗺️ Stage', wave:'♾️ Wave',
+    ready:'Ready? Make a move!',
+    campaignName:'Campaign', campaignDesc:'10 stages', endlessName:'Endless', endlessDesc:'Infinity',
+    dailyName:'Daily', dailyDesc:'Same for all', coopName:'Coop', coopDesc:'2 players',
+    selectMode:'🎮 Game Mode', start:'✅ Start', close:'Close',
+    mapTitle:'🗺️ Stage Map', mapDesc:'Complete each stage to unlock the next!',
+    leaderboardTitle:'🏅 Leaderboard', achievementsTitle:'🏆 Achievements', statsTitle:'📊 Statistics',
+    settingsTitle:'⚙️ Settings', musicTitle:'🎵 Music', musicVol:'Music Volume', sfxVol:'SFX Volume',
+    gameplayTitle:'🎮 Gameplay', musicOn:'Background Music', vibration:'Vibration (Mobile)',
+    langTitle:'🌐 Language', hintBtn:'💡 Hint (H)', restartBtn:'🔄 Restart',
+    retryBtn:'🔄 Retry', nextBtn:'➡️ Next Stage', nextWave:'➡️ Wave',
+    sensorHot:'🔥 Very close!', sensorWarm:'🌡️ Someone is close...', sensorCold:'❄️ Still far away',
+    noScore:'No scores yet! 🎮', stageWon:'🏆 Stage Complete!', stageLost:'💀 Time\'s Up!',
+    allStagesDone:'👑 All Stages Complete!', championMsg:'🎉 You are the final champion!',
+    dailyWon:'📅 Daily Complete!', dailyLost:'You lost today\'s challenge!',
+    waveWon:'Complete!', scoreThisWave:'Wave score:', bestWave:'🏆 Best wave:', bestScore:'💯 Best total:',
+    remainingTime:'⏱️ Time left:', movesMade:'👣 Moves:', todayDate:'Date:', bestToday:'🏆 Best today:',
+    daysCompleted:'📅 Days completed:', remainingHides:'people still hidden', bossAlive:' + Boss still alive!',
+    outOfBoard:'🚫 Can\'t leave!', otherPlayerThere:'🚫 Other player is there!',
+    energyOut:'😫 Out of energy!', foundPerson:'🎉 Found someone! (+100)',
+    hitBoss:'⚔️ Hit the boss!', bossDefeated:'🎉 Boss defeated! +500',
+    trapHit:'💀 Trap! -15 energy, -50 score', frozenMsg:'❄️ Hiders frozen!',
+    hintMsg:'💡 Closest hider is', hintFar:'cells away! (-30)', allFound:'🎯 Found everyone!',
+    powerupFreeze:'❄️ Powerup: Frozen 5 moves!', powerupXray:'👁️ Powerup: X-ray active!',
+    powerupTime:'⏰ Powerup: +10 seconds!', powerupEnergy:'⚡ Powerup: +15 energy!',
+    achUnlocked:'🏆 Achievement unlocked:',
+    campaignInfo1:'🗺️ Campaign: 10 stages', campaignInfo2:'Boss fights in stages 5 and 10!',
+    endlessInfo1:'♾️ Endless: Infinite waves — each wave larger board and more hiders!', endlessInfo2:'🏆 Current record: Wave', endlessInfo3:'💯 Best score:', endlessInfo4:'👹 Boss every 5 waves!',
+    dailyInfo1:'📅 Daily Challenge:', dailyInfo2:'All players worldwide get the same challenge!',
+    dailyInfo3:'✅ Completed today!', dailyInfo4:'⏳ Not completed yet', dailyInfo5:'🏆 Best today:',
+    coopInfo1:'👥 Coop: 2 players', coopInfo2:'🧍 Player 1: WASD', coopInfo3:'🧑 Player 2: Arrows', coopInfo4:'🤝 Together defeat hiders!',
+    statGames:'🎮 Games', statWins:'🏆 Wins', statWinRate:'📊 Win Rate',
+    statMoves:'👣 Total Moves', statScore:'💯 Total Score', statBestWave:'♾️ Best Wave',
+    statBestScore:'💎 Best Score', statDailyDays:'📅 Daily Days', statAchievements:'🏆 Achievements',
+    achFirstWin:'First Win', achFirstWinDesc:'Complete stage 1', achBossSlayer:'Boss Slayer', achBossSlayerDesc:'Defeat first boss',
+    achFinalBoss:'King', achFinalBossDesc:'Defeat final boss', achSpeedster:'Speedster', achSpeedsterDesc:'Under 30 seconds',
+    achPerfect:'Perfect', achPerfectDesc:'Win without hints', achCollector:'Collector', achCollectorDesc:'Collect 10 powerups',
+    achAllStages:'Victor', achAllStagesDesc:'All 10 stages', achCoopMaster:'Coop Master', achCoopMasterDesc:'Win a coop stage',
+    achEndless10:'Endless Runner', achEndless10Desc:'10 Endless waves', achEndless20:'Legendary', achEndless20Desc:'20 Endless waves',
+    achEndless30:'Endless God', achEndless30Desc:'30 Endless waves', achDailyWin:'Daily Player', achDailyWinDesc:'Complete daily',
+    achDaily3:'Regular', achDaily3Desc:'3 consecutive days', nextStage:'➡️ Stage', nextWaveBtn:'➡️ Wave',
+    retryText:'🔄 Retry', vibrationOn:'📳 On', vibrationOff:'📴 Off',
+    musicBtnOn:'🔊 On', musicBtnOff:'🔇 Off',
+    waveSizeInfo:'📐 Size:', waveHidesInfo:'👥 Hiders:',
+  },
+  ar: {
+    title:'🎮 الغميضة', time:'⏱️ الوقت', score:'🎯 النقاط', moves:'👣 الحركات', hints:'💡 التلميحات', energy:'⚡ الطاقة',
+    solo:'🎯 فردي', coop:'👥 تعاوني', endless:'♾️ لا نهائي', daily:'📅 يومي', stage:'🗺️ المرحلة', wave:'♾️ الموجة',
+    ready:'مستعد؟ تحرك!',
+    campaignName:'الحملة', campaignDesc:'١٠ مراحل', endlessName:'لا نهائي', endlessDesc:'بلا نهاية',
+    dailyName:'يومي', dailyDesc:'نفس الجميع', coopName:'تعاوني', coopDesc:'لاعبان',
+    selectMode:'🎮 وضع اللعب', start:'✅ ابدأ', close:'إغلاق',
+    mapTitle:'🗺️ خريطة المراحل', mapDesc:'أكمل كل مرحلة!',
+    leaderboardTitle:'🏅 لوحة الصدارة', achievementsTitle:'🏆 الإنجازات', statsTitle:'📊 الإحصائيات',
+    settingsTitle:'⚙️ الإعدادات', musicTitle:'🎵 الموسيقى', musicVol:'حجم الموسيقى', sfxVol:'حجم المؤثرات',
+    gameplayTitle:'🎮 اللعب', musicOn:'موسيقى الخلفية', vibration:'الاهتزاز',
+    langTitle:'🌐 اللغة', hintBtn:'💡 تلميح (H)', restartBtn:'🔄 إعادة',
+    retryBtn:'🔄 حاول مجدداً', nextBtn:'➡️ المرحلة التالية', nextWave:'➡️ موجة',
+    sensorHot:'🔥 قريب جداً!', sensorWarm:'🌡️ أحدهم قريب...', sensorCold:'❄️ لا يزال بعيداً',
+    noScore:'لا توجد نقاط بعد! 🎮', stageWon:'🏆 اكتملت المرحلة!', stageLost:'💀 انتهى الوقت!',
+    allStagesDone:'👑 كل المراحل انتهت!', championMsg:'🎉 أنت البطل النهائي!',
+    dailyWon:'📅 اكتمل التحدي اليومي!', dailyLost:'خسرت تحدي اليوم!',
+    waveWon:'اكتملت!', scoreThisWave:'نقاط الموجة:', bestWave:'🏆 أفضل موجة:', bestScore:'💯 أفضل نقاط:',
+    remainingTime:'⏱️ الوقت المتبقي:', movesMade:'👣 الحركات:', todayDate:'التاريخ:', bestToday:'🏆 أفضل اليوم:',
+    daysCompleted:'📅 الأيام المكتملة:', remainingHides:'مخفيون بعد', bossAlive:' + الزعيم حي!',
+    outOfBoard:'🚫 لا يمكنك الخروج!', otherPlayerThere:'🚫 اللاعب الآخر هناك!',
+    energyOut:'😫 نفدت الطاقة!', foundPerson:'🎉 وجدت شخصاً! (+100)',
+    hitBoss:'⚔️ ضربت الزعيم!', bossDefeated:'🎉 هُزم الزعيم! +500',
+    trapHit:'💀 فخ! -١٥ طاقة، -٥٠ نقاط', frozenMsg:'❄️ المخفيون متجمدون!',
+    hintMsg:'💡 أقرب مخفي على بعد', hintFar:'خلية! (-30)', allFound:'🎯 وجدت الجميع!',
+    powerupFreeze:'❄️ قوة: المخفيون متجمدون!', powerupXray:'👁️ قوة: أشعة سينية!',
+    powerupTime:'⏰ قوة: +١٠ ثوانٍ!', powerupEnergy:'⚡ قوة: +١٥ طاقة!',
+    achUnlocked:'🏆 إنجاز جديد:',
+    campaignInfo1:'🗺️ الحملة: ١٠ مراحل', campaignInfo2:'معارك زعيم في ٥ و١٠!',
+    endlessInfo1:'♾️ لا نهائي: موجات بلا نهاية — كل موجة أكبر!', endlessInfo2:'🏆 أفضل موجة:', endlessInfo3:'💯 أفضل نقاط:', endlessInfo4:'👹 زعيم كل ٥ موجات!',
+    dailyInfo1:'📅 التحدي اليومي:', dailyInfo2:'جميع اللاعبين نفس التحدي!',
+    dailyInfo3:'✅ أكملت اليوم!', dailyInfo4:'⏳ لم تكمل بعد', dailyInfo5:'🏆 أفضل اليوم:',
+    coopInfo1:'👥 تعاوني: لاعبان', coopInfo2:'🧍 اللاعب ١: WASD', coopInfo3:'🧑 اللاعب ٢: الأسهم', coopInfo4:'🤝 معاً اهزموا المخفيين!',
+    statGames:'🎮 الألعاب', statWins:'🏆 الانتصارات', statWinRate:'📊 نسبة الفوز',
+    statMoves:'👣 الحركات', statScore:'💯 النقاط', statBestWave:'♾️ أفضل موجة',
+    statBestScore:'💎 أفضل نقاط', statDailyDays:'📅 الأيام المكتملة', statAchievements:'🏆 الإنجازات',
+    achFirstWin:'أول فوز', achFirstWinDesc:'أكمل المرحلة الأولى', achBossSlayer:'قاتل الزعماء', achBossSlayerDesc:'اهزم الزعيم الأول',
+    achFinalBoss:'الملك', achFinalBossDesc:'اهزم الزعيم الأخير', achSpeedster:'سريع', achSpeedsterDesc:'أقل من ٣٠ ثانية',
+    achPerfect:'مثالي', achPerfectDesc:'اربح بدون تلميحات', achCollector:'جامع', achCollectorDesc:'اجمع ١٠ قوى',
+    achAllStages:'المنتصر', achAllStagesDesc:'جميع المراحل', achCoopMaster:'متكامل', achCoopMasterDesc:'اربح مرحلة تعاونية',
+    achEndless10:'عداء', achEndless10Desc:'١٠ موجات', achEndless20:'أسطوري', achEndless20Desc:'٢٠ موجة',
+    achEndless30:'إله لا نهائي', achEndless30Desc:'٣٠ موجة', achDailyWin:'يومي', achDailyWinDesc:'أكمل التحدي اليومي',
+    achDaily3:'منتظم', achDaily3Desc:'٣ أيام متتالية', nextStage:'➡️ المرحلة', nextWaveBtn:'➡️ موجة',
+    retryText:'🔄 حاول مجدداً', vibrationOn:'📳 تشغيل', vibrationOff:'📴 إيقاف',
+    musicBtnOn:'🔊 تشغيل', musicBtnOff:'🔇 إيقاف',
+    waveSizeInfo:'📐 الحجم:', waveHidesInfo:'👥 المخفيون:',
+  },
+  tr: {
+    title:'🎮 Saklambaç', time:'⏱️ Süre', score:'🎯 Puan', moves:'👣 Hamle', hints:'💡 İpucu', energy:'⚡ Enerji',
+    solo:'🎯 Tek', coop:'👥 İşbirliği', endless:'♾️ Sonsuz', daily:'📅 Günlük', stage:'🗺️ Bölüm', wave:'♾️ Dalga',
+    ready:'Hazır mısın? Bir hamle yap!',
+    campaignName:'Kampanya', campaignDesc:'10 bölüm', endlessName:'Sonsuz', endlessDesc:'Sınırsız',
+    dailyName:'Günlük', dailyDesc:'Herkes için aynı', coopName:'İşbirliği', coopDesc:'2 oyuncu',
+    selectMode:'🎮 Oyun Modu', start:'✅ Başla', close:'Kapat',
+    mapTitle:'🗺️ Bölüm Haritası', mapDesc:'Her bölümü tamamla!',
+    leaderboardTitle:'🏅 Liderlik Tablosu', achievementsTitle:'🏆 Başarımlar', statsTitle:'📊 İstatistikler',
+    settingsTitle:'⚙️ Ayarlar', musicTitle:'🎵 Müzik', musicVol:'Müzik Sesi', sfxVol:'Efekt Sesi',
+    gameplayTitle:'🎮 Oynanış', musicOn:'Arka Plan Müziği', vibration:'Titreşim',
+    langTitle:'🌐 Dil', hintBtn:'💡 İpucu (H)', restartBtn:'🔄 Yeniden',
+    retryBtn:'🔄 Tekrar Dene', nextBtn:'➡️ Sonraki Bölüm', nextWave:'➡️ Dalga',
+    sensorHot:'🔥 Çok yakın!', sensorWarm:'🌡️ Biri yakın...', sensorCold:'❄️ Hala uzakta',
+    noScore:'Henüz puan yok! 🎮', stageWon:'🏆 Bölüm Tamamlandı!', stageLost:'💀 Süre Doldu!',
+    allStagesDone:'👑 Tüm Bölümler Tamamlandı!', championMsg:'🎉 Sen final şampiyonusun!',
+    dailyWon:'📅 Günlük Tamamlandı!', dailyLost:'Bugünkü challenge\'ı kaybettin!',
+    waveWon:'Tamamlandı!', scoreThisWave:'Dalga puanı:', bestWave:'🏆 En iyi dalga:', bestScore:'💯 En iyi toplam:',
+    remainingTime:'⏱️ Kalan süre:', movesMade:'👣 Hamle:', todayDate:'Tarih:', bestToday:'🏆 Bugünkü en iyi:',
+    daysCompleted:'📅 Tamamlanan günler:', remainingHides:'kişi hala saklı', bossAlive:' + Patron hala hayatta!',
+    outOfBoard:'🚫 Tahtadan çıkamazsın!', otherPlayerThere:'🚫 Diğer oyuncu orada!',
+    energyOut:'😫 Enerji bitti!', foundPerson:'🎉 Birini buldun! (+100)',
+    hitBoss:'⚔️ Patrona vurdun!', bossDefeated:'🎉 Patron yenildi! +500',
+    trapHit:'💀 Tuzak! -15 enerji, -50 puan', frozenMsg:'❄️ Saklananlar dondu!',
+    hintMsg:'💡 En yakın saklanan', hintFar:'hücre uzakta! (-30)', allFound:'🎯 Herkesi buldun!',
+    powerupFreeze:'❄️ Güç: Saklananlar dondu!', powerupXray:'👁️ Güç: X-ışını aktif!',
+    powerupTime:'⏰ Güç: +10 saniye!', powerupEnergy:'⚡ Güç: +15 enerji!',
+    achUnlocked:'🏆 Yeni başarım:',
+    campaignInfo1:'🗺️ Kampanya: 10 bölüm', campaignInfo2:'Bölüm 5 ve 10\'da patron savaşı!',
+    endlessInfo1:'♾️ Sonsuz: Sınırsız dalga — her dalga büyür!', endlessInfo2:'🏆 Mevcut rekor: Dalga', endlessInfo3:'💯 En iyi puan:', endlessInfo4:'👹 Her 5 dalgada patron!',
+    dailyInfo1:'📅 Günlük Challenge:', dailyInfo2:'Tüm dünyada aynı challenge!',
+    dailyInfo3:'✅ Bugün tamamlandı!', dailyInfo4:'⏳ Henüz tamamlanmadı', dailyInfo5:'🏆 Bugünkü en iyi:',
+    coopInfo1:'👥 İşbirliği: 2 oyuncu', coopInfo2:'🧍 Oyuncu 1: WASD', coopInfo3:'🧑 Oyuncu 2: Oklar', coopInfo4:'🤝 Birlikte saklananları yenin!',
+    statGames:'🎮 Oyunlar', statWins:'🏆 Zaferler', statWinRate:'📊 Kazanma %',
+    statMoves:'👣 Toplam Hamle', statScore:'💯 Toplam Puan', statBestWave:'♾️ En İyi Dalga',
+    statBestScore:'💎 En İyi Puan', statDailyDays:'📅 Tamamlanan Günler', statAchievements:'🏆 Başarımlar',
+    achFirstWin:'İlk Zafer', achFirstWinDesc:'İlk bölümü tamamla', achBossSlayer:'Patron Katili', achBossSlayerDesc:'İlk patronu yen',
+    achFinalBoss:'Kral', achFinalBossDesc:'Son patronu yen', achSpeedster:'Şimşek', achSpeedsterDesc:'30 saniyeden az',
+    achPerfect:'Kusursuz', achPerfectDesc:'İpucu kullanmadan kazan', achCollector:'Koleksiyoncu', achCollectorDesc:'10 güç topla',
+    achAllStages:'Muzaffer', achAllStagesDesc:'Tüm bölümler', achCoopMaster:'İşbirlikçi', achCoopMasterDesc:'İşbirliği bölümünü kazan',
+    achEndless10:'Sonsuz Koşucu', achEndless10Desc:'10 dalga', achEndless20:'Efsanevi', achEndless20Desc:'20 dalga',
+    achEndless30:'Sonsuz Tanrı', achEndless30Desc:'30 dalga', achDailyWin:'Günlük Oyuncu', achDailyWinDesc:'Günlük challenge\'ı tamamla',
+    achDaily3:'Düzenli', achDaily3Desc:'3 ardışık gün', nextStage:'➡️ Bölüm', nextWaveBtn:'➡️ Dalga',
+    retryText:'🔄 Tekrar Dene', vibrationOn:'📳 Açık', vibrationOff:'📴 Kapalı',
+    musicBtnOn:'🔊 Açık', musicBtnOff:'🔇 Kapalı',
+    waveSizeInfo:'📐 Boyut:', waveHidesInfo:'👥 Saklanan:',
+  },
+};
+
+const LANG_META = {
+  fa: { flag:'🇮🇷', name:'فارسی', rtl:true },
+  en: { flag:'🇬🇧', name:'English', rtl:false },
+  ar: { flag:'🇸🇦', name:'العربية', rtl:true },
+  tr: { flag:'🇹🇷', name:'Türkçe', rtl:false },
+};
+
+let currentLang = 'fa';
+let currentTranslations = TRANSLATIONS.fa;
+
+function t(key) { return currentTranslations[key] || TRANSLATIONS.fa[key] || key; }
+
+function setLanguage(lang) {
+  if (!TRANSLATIONS[lang]) return;
+  currentLang = lang;
+  currentTranslations = TRANSLATIONS[lang];
+  const meta = LANG_META[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.dir = meta.rtl ? 'rtl' : 'ltr';
+  updateAllTexts();
+  try { localStorage.setItem('hs_lang', lang); } catch(e) {}
+}
+
+function updateAllTexts() {
+  document.getElementById('title').textContent = t('title');
+  document.getElementById('lblTime').textContent = t('time');
+  document.getElementById('lblScore').textContent = t('score');
+  document.getElementById('lblMoves').textContent = t('moves');
+  document.getElementById('lblHints').textContent = t('hints');
+  document.getElementById('lblEnergy').textContent = t('energy');
+  document.getElementById('lblSelectMode').textContent = t('selectMode');
+  document.getElementById('lblCampaign').textContent = t('campaignName');
+  document.getElementById('lblCampaignDesc').textContent = t('campaignDesc');
+  document.getElementById('lblEndless').textContent = t('endlessName');
+  document.getElementById('lblEndlessDesc').textContent = t('endlessDesc');
+  document.getElementById('lblDaily').textContent = t('dailyName');
+  document.getElementById('lblDailyDesc').textContent = t('dailyDesc');
+  document.getElementById('lblCoop').textContent = t('coopName');
+  document.getElementById('lblCoopDesc').textContent = t('coopDesc');
+  document.getElementById('lblStart').textContent = t('start');
+  document.getElementById('lblMapTitle').textContent = t('mapTitle');
+  document.getElementById('lblMapDesc').textContent = t('mapDesc');
+  document.getElementById('lblLeaderboardTitle').textContent = t('leaderboardTitle');
+  document.getElementById('lblAchievementsTitle').textContent = t('achievementsTitle');
+  document.getElementById('lblStatsTitle').textContent = t('statsTitle');
+  document.getElementById('lblSettingsTitle').textContent = t('settingsTitle');
+  ['lblClose1','lblClose2','lblClose3','lblClose4','lblClose5','lblClose6'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = t('close');
+  });
+  document.getElementById('lblMusicTitle').textContent = t('musicTitle');
+  document.getElementById('lblMusicVol').textContent = t('musicVol');
+  document.getElementById('lblSfxVol').textContent = t('sfxVol');
+  document.getElementById('lblGameplayTitle').textContent = t('gameplayTitle');
+  document.getElementById('lblMusicOn').textContent = t('musicOn');
+  document.getElementById('lblVibration').textContent = t('vibration');
+  document.getElementById('lblLangTitle').textContent = t('langTitle');
+  document.getElementById('hintBtn').textContent = t('hintBtn');
+  document.getElementById('retryBtn').textContent = t('retryBtn');
+  if (typeof updateModeUI === 'function') updateModeUI();
+  if (state && state.cfg) updateStats();
+}
+
+function showLanguages() {
+  const grid = document.getElementById('langGrid');
+  grid.innerHTML = '';
+  Object.entries(LANG_META).forEach(([code, meta]) => {
+    const card = document.createElement('div');
+    card.className = 'lang-card' + (code === currentLang ? ' selected' : '');
+    card.innerHTML = `<span class="lang-flag">${meta.flag}</span><span class="lang-name">${meta.name}</span>`;
+    card.onclick = () => { setLanguage(code); showLanguages(); sounds.powerup(); };
+    grid.appendChild(card);
+  });
+  document.getElementById('languagesOverlay').classList.add('show');
+}
+
+// ═══ صدا ═══
+let soundOn = true;
+let musicOn = true;
+let vibrationOn = true;
+let audioCtx = null;
+let musicNodes = [];
+let musicGain = null;
+let musicInterval = null;
+let sfxGain = null;
+let musicVolume = 0.3;
+let sfxVolume = 0.5;
+
+function initAudio() {
+  if (!audioCtx) {
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      musicGain = audioCtx.createGain();
+      musicGain.gain.value = musicVolume * 0.3;
+      musicGain.connect(audioCtx.destination);
+      sfxGain = audioCtx.createGain();
+      sfxGain.gain.value = sfxVolume;
+      sfxGain.connect(audioCtx.destination);
+    } catch(e) { soundOn = false; }
+  }
+}
+
+function playSound(freq, duration, type = 'sine', volume = 0.15) {
+  if (!soundOn || !audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(volume * sfxVolume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(sfxGain || audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch(e) {}
+}
+
+function startMusic() {
+  if (!audioCtx || !musicOn) return;
+  stopMusic();
+  const droneOsc = audioCtx.createOscillator();
+  const droneGain = audioCtx.createGain();
+  droneOsc.type = 'sine';
+  droneOsc.frequency.value = 55;
+  droneGain.gain.value = 0.3;
+  droneOsc.connect(droneGain);
+  droneGain.connect(musicGain);
+  droneOsc.start();
+  musicNodes.push(droneOsc);
+  const notes = [220, 261.63, 293.66, 329.63, 392, 440, 523.25];
+  musicInterval = setInterval(() => {
+    if (!audioCtx || !musicOn || !soundOn) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = notes[Math.floor(Math.random() * notes.length)];
+      gain.gain.setValueAtTime(0, audioCtx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.12, audioCtx.currentTime + 0.3);
+      gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 2);
+      osc.connect(gain);
+      gain.connect(musicGain);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 2);
+    } catch(e) {}
+  }, 3000);
+}
+
+function stopMusic() {
+  musicNodes.forEach(n => { try { n.stop(); } catch(e) {} });
+  musicNodes = [];
+  if (musicInterval) { clearInterval(musicInterval); musicInterval = null; }
+}
+
+function toggleMusic() {
+  musicOn = !musicOn;
+  document.getElementById('musicToggleBtn').textContent = musicOn ? t('musicBtnOn') : t('musicBtnOff');
+  if (musicOn) startMusic(); else stopMusic();
+  try { localStorage.setItem('hs_music', musicOn ? '1' : '0'); } catch(e) {}
+}
+
+function toggleVibration() {
+  vibrationOn = !vibrationOn;
+  document.getElementById('vibrationToggleBtn').textContent = vibrationOn ? t('vibrationOn') : t('vibrationOff');
+  try { localStorage.setItem('hs_vibration', vibrationOn ? '1' : '0'); } catch(e) {}
+}
+
+function updateMusicVolume(v) {
+  musicVolume = v / 100;
+  document.getElementById('musicVolVal').textContent = v + '%';
+  if (musicGain) musicGain.gain.value = musicVolume * 0.3;
+  try { localStorage.setItem('hs_musicVol', v); } catch(e) {}
+}
+
+function updateSfxVolume(v) {
+  sfxVolume = v / 100;
+  document.getElementById('sfxVolVal').textContent = v + '%';
+  if (sfxGain) sfxGain.gain.value = sfxVolume;
+  try { localStorage.setItem('hs_sfxVol', v); } catch(e) {}
+}
+
+function vibrate(pattern) {
+  if (!vibrationOn) return;
+  if ('vibrate' in navigator) {
+    try { navigator.vibrate(pattern); } catch(e) {}
+  }
+}
+
+const sounds = {
+  move: () => playSound(300, 0.06, 'square', 0.04),
+  found: () => { playSound(523, 0.08); setTimeout(() => playSound(659, 0.08), 60); setTimeout(() => playSound(784, 0.12), 120); },
+  powerup: () => { playSound(880, 0.06); setTimeout(() => playSound(1100, 0.08), 50); setTimeout(() => playSound(1320, 0.12), 100); },
+  hint: () => playSound(400, 0.15, 'triangle'),
+  win: () => { [523,659,784,1047].forEach((f, i) => setTimeout(() => playSound(f, 0.12), i * 90)); },
+  lose: () => { [400,300,200].forEach((f, i) => setTimeout(() => playSound(f, 0.15, 'sawtooth'), i * 120)); },
+  error: () => playSound(150, 0.12, 'sawtooth'),
+  tick: () => playSound(1000, 0.02, 'square', 0.03),
+  boss: () => { playSound(200, 0.2, 'sawtooth'); setTimeout(() => playSound(150, 0.3, 'sawtooth'), 150); },
+  bossHit: () => { playSound(500, 0.08); setTimeout(() => playSound(300, 0.12, 'sawtooth'), 60); },
+  ach: () => { [660, 880, 1100, 1320].forEach((f, i) => setTimeout(() => playSound(f, 0.1, 'triangle'), i * 70)); },
+};
+
+function toggleSound() {
+  soundOn = !soundOn;
+  document.getElementById('soundBtn').textContent = soundOn ? '🔊' : '🔇';
+  if (soundOn) {
+    initAudio();
+    if (musicOn && state && state.started) startMusic();
+  } else stopMusic();
+  try { localStorage.setItem('hs_sound', soundOn ? '1' : '0'); } catch(e) {}
+}
+
+// ═══ مراحل ═══
+const STAGES = [
+  { id:1, size:5, hides:2, time:120, energy:60, powerups:2, traps:0, boss:null, name:'شروع ماجرا' },
+  { id:2, size:5, hides:3, time:100, energy:55, powerups:2, traps:0, boss:null, name:'گرم شدن' },
+  { id:3, size:6, hides:3, time:95, energy:50, powerups:3, traps:0, boss:null, name:'جدی می‌شه' },
+  { id:4, size:7, hides:4, time:85, energy:50, powerups:3, traps:1, boss:null, name:'تله‌ها!' },
+  { id:5, size:7, hides:3, time:90, energy:55, powerups:3, traps:2, boss:'ghost', name:'👹 باس: روح' },
+  { id:6, size:7, hides:4, time:80, energy:45, powerups:3, traps:2, boss:null, name:'پس از باس' },
+  { id:7, size:8, hides:5, time:75, energy:45, powerups:3, traps:3, boss:null, name:'بزرگ‌تر' },
+  { id:8, size:8, hides:5, time:70, energy:40, powerups:4, traps:4, boss:null, name:'فشار' },
+  { id:9, size:9, hides:6, time:70, energy:45, powerups:4, traps:4, boss:null, name:'آستانه' },
+  { id:10, size:9, hides:4, time:100, energy:60, powerups:5, traps:3, boss:'shadow', name:'👹 باس نهایی' },
+];
+
+const BOSSES = {
+  ghost: { name:'👻 روح سرگردان', icon:'👻', hp:5, rageAt:2 },
+  shadow: { name:'👤 سایه', icon:'👤', hp:8, rageAt:3 },
+  demon: { name:'😈 دیو', icon:'😈', hp:10, rageAt:4 },
+  dragon: { name:'🐉 اژدها', icon:'🐉', hp:12, rageAt:5 },
+};
+
+const POWERUP_TYPES = ['freeze', 'xray', 'time', 'energy'];
+const POWERUP_ICONS = { freeze:'❄️', xray:'👁️', time:'⏰', energy:'⚡' };
+const HINTS_TOTAL = 3;
+
+const ACHIEVEMENT_KEYS = ['first_win','boss_slayer','final_boss','speedster','perfect','collector','all_stages','coop_master','endless_10','endless_20','endless_30','daily_win','daily_3'];
+const ACH_TRANSLATION_MAP = {
+  first_win:['achFirstWin','achFirstWinDesc'], boss_slayer:['achBossSlayer','achBossSlayerDesc'],
+  final_boss:['achFinalBoss','achFinalBossDesc'], speedster:['achSpeedster','achSpeedsterDesc'],
+  perfect:['achPerfect','achPerfectDesc'], collector:['achCollector','achCollectorDesc'],
+  all_stages:['achAllStages','achAllStagesDesc'], coop_master:['achCoopMaster','achCoopMasterDesc'],
+  endless_10:['achEndless10','achEndless10Desc'], endless_20:['achEndless20','achEndless20Desc'],
+  endless_30:['achEndless30','achEndless30Desc'], daily_win:['achDailyWin','achDailyWinDesc'],
+  daily_3:['achDaily3','achDaily3Desc'],
+};
+const ACH_ICONS = {
+  first_win:'🎉', boss_slayer:'⚔️', final_boss:'👑', speedster:'⚡',
+  perfect:'💎', collector:'💎', all_stages:'🏆', coop_master:'👥',
+  endless_10:'♾️', endless_20:'🌟', endless_30:'🔥', daily_win:'📅', daily_3:'🗓️',
+};
+
+function seededRandom(seed) {
+  let x = seed;
+  return function() {
+    x = (x * 9301 + 49297) % 233280;
+    return x / 233280;
+  };
+}
+function getTodaySeed() {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+function getTodayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+let gameRandom = Math.random;
+
+let progress = {
+  currentStage:1, unlockedStages:[1], stageStars:{},
+  achievements:[], powerupsCollected:0,
+  endlessBest:0, endlessBestScore:0,
+  dailyCompleted:[], dailyBest:{},
+  stats:{ totalGames:0, totalWins:0, totalMoves:0, totalScore:0 },
+};
+
+function loadProgress() {
+  try {
+    const saved = localStorage.getItem('hs_progress_v4');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      progress = { ...progress, ...parsed };
+      progress.stats = { ...progress.stats, ...(parsed.stats || {}) };
+    }
+  } catch(e) {}
+}
+
+function saveProgress() {
+  try { localStorage.setItem('hs_progress_v4', JSON.stringify(progress)); } catch(e) {}
+}
+
+function unlockAchievement(key) {
+  if (progress.achievements.includes(key)) return;
+  progress.achievements.push(key);
+  saveProgress();
+  const map = ACH_TRANSLATION_MAP[key];
+  const name = map ? t(map[0]) : key;
+  state.message = `${t('achUnlocked')} ${name}!`;
+  sounds.ach();
+  vibrate([50, 30, 50]);
+}
+
+let gameMode = 'campaign';
+let settings = { mode: 'solo' };
+
+// ═══════════════════════════════════════════════════════════
+// 🎯 Endless: هر موج بزرگ‌تر و مخفی‌های بیشتر
+// ═══════════════════════════════════════════════════════════
+function getStageConfig() {
+  if (gameMode === 'endless') {
+    const wave = state.endlessWave || 1;
+    
+    // 📐 اندازه خانه: 5x5 → 6x6 → 7x7 → ... → 12x12
+    // هر ۲ موج یک واحد بزرگ‌تر
+    const size = Math.min(12, 5 + Math.floor((wave - 1) / 2));
+    
+    // 👥 تعداد مخفی: 2 → 3 → 4 → ... (متناسب با اندازه)
+    // موج ۱: ۲ مخفی | موج ۳: ۳ مخفی | موج ۵: ۴ مخفی | ...
+    const hides = Math.min(12, 2 + Math.floor((wave - 1) / 2));
+    
+    // ⏱️ زمان: با موج‌های بزرگ‌تر، زمان بیشتر
+    const time = Math.max(40, 90 - wave * 2);
+    
+    // ⚡ انرژی: متناسب با اندازه
+    const energy = Math.max(40, 60 + Math.floor(wave / 2) * 5);
+    
+    // 💎 پاورآپ: بیشتر با موج
+    const powerups = Math.min(8, 2 + Math.floor(wave / 3));
+    
+    // 💀 تله: بیشتر با موج
+    const traps = Math.min(10, Math.floor((wave - 1) / 2));
+    
+    // 👹 باس هر ۵ موج
+    const bossType = (wave % 5 === 0) ? ['ghost', 'demon', 'dragon'][Math.min(2, Math.floor(wave / 5) - 1)] : null;
+    
+    return { id:wave, size, hides, time, energy, powerups, traps, boss:bossType, name:`موج ${wave}` };
+  }
+  if (gameMode === 'daily') {
+    const seed = getTodaySeed();
+    gameRandom = seededRandom(seed);
+    const boss = (seed % 3 === 0) ? 'ghost' : (seed % 5 === 0) ? 'demon' : null;
+    return { id:0, size:7, hides:4, time:100, energy:50, powerups:3, traps:2, boss, name:'چالش روزانه' };
+  }
+  return STAGES.find(s => s.id === progress.currentStage) || STAGES[0];
+}
+
+let state = {};
+let cellCache = [];
+let rafId = null;
+let lastTickTime = 0;
+
+function initGame() {
+  const cfg = getStageConfig();
+  const SIZE = cfg.size;
+  const center = Math.floor(SIZE / 2);
+  
+  if (gameMode === 'daily') gameRandom = seededRandom(getTodaySeed());
+  else gameRandom = Math.random;
+
+  const allCells = [];
+  for (let r = 0; r < SIZE; r++)
+    for (let c = 0; c < SIZE; c++)
+      if (!(r === center && c === center))
+        allCells.push([r, c]);
+
+  const hidden = new Set();
+  let safety = 0;
+  while (hidden.size < cfg.hides && safety < 1000) {
+    const [r, c] = allCells[Math.floor(gameRandom() * allCells.length)];
+    hidden.add(`${r},${c}`);
+    safety++;
+  }
+
+  const powerups = new Map();
+  const usedCells = new Set([...hidden]);
+  for (let i = 0; i < cfg.powerups; i++) {
+    let cell, attempts = 0;
+    do {
+      const [r, c] = allCells[Math.floor(gameRandom() * allCells.length)];
+      cell = `${r},${c}`;
+      attempts++;
+    } while (usedCells.has(cell) && attempts < 50);
+    usedCells.add(cell);
+    powerups.set(cell, POWERUP_TYPES[Math.floor(gameRandom() * POWERUP_TYPES.length)]);
+  }
+
+  const traps = new Set();
+  for (let i = 0; i < cfg.traps; i++) {
+    let cell, attempts = 0;
+    do {
+      const [r, c] = allCells[Math.floor(gameRandom() * allCells.length)];
+      cell = `${r},${c}`;
+      attempts++;
+    } while (usedCells.has(cell) && attempts < 50);
+    usedCells.add(cell);
+    traps.add(cell);
+  }
+
+  let boss = null;
+  if (cfg.boss) {
+    const bossCfg = BOSSES[cfg.boss];
+    let pos, attempts = 0;
+    do {
+      const [r, c] = allCells[Math.floor(gameRandom() * allCells.length)];
+      pos = [r, c];
+      attempts++;
+    } while (usedCells.has(`${pos[0]},${pos[1]}`) && attempts < 50);
+    boss = { ...bossCfg, maxHp:bossCfg.hp, pos, moved:0 };
+  }
+
+  state = {
+    size:SIZE, cfg,
+    player:[center, center],
+    player2:(gameMode === 'coop') ? [center, center + 1] : null,
+    hidden, found:new Set(), powerups, traps, boss,
+    moves:0, score:0, hints:HINTS_TOTAL,
+    energy:cfg.energy, energyMax:cfg.energy,
+    timeLeft:cfg.time, timeMax:cfg.time,
+    started:false, ended:false,
+    message:t('ready'),
+    timer:null,
+    activeEffects:{ freeze:0, xray:0 },
+    currentTurn:'p1', usedHint:false, powerupsThisStage:0,
+    startTime:null,
+    endlessWave: gameMode === 'endless' ? (state.endlessWave || 1) : 0,
+    endlessTotalScore: gameMode === 'endless' ? (state.endlessTotalScore || 0) : 0,
+    lastTickTime:0,
+  };
+
+  document.getElementById('endOverlay').classList.remove('show');
+
+  const modeBadge = document.getElementById('modeBadge');
+  const stageBadge = document.getElementById('stageBadge');
+
+  if (gameMode === 'coop') { modeBadge.textContent = t('coop'); modeBadge.className = 'mode-badge'; }
+  else if (gameMode === 'endless') { modeBadge.textContent = t('endless'); modeBadge.className = 'mode-badge endless'; }
+  else if (gameMode === 'daily') { modeBadge.textContent = t('daily'); modeBadge.className = 'mode-badge daily'; }
+  else { modeBadge.textContent = t('solo'); modeBadge.className = 'mode-badge'; }
+
+  if (gameMode === 'endless') {
+    stageBadge.textContent = `${t('wave')} ${state.endlessWave}`;
+    stageBadge.className = 'mode-badge endless' + (cfg.boss ? ' boss' : '');
+  } else if (gameMode === 'daily') {
+    stageBadge.textContent = `📅 ${getTodayKey()}`;
+    stageBadge.className = 'mode-badge daily' + (cfg.boss ? ' boss' : '');
+  } else {
+    stageBadge.textContent = `${t('stage')} ${cfg.id}`;
+    stageBadge.className = 'mode-badge stage' + (cfg.boss ? ' boss' : '');
+  }
+
+  if (boss) {
+    document.getElementById('bossBar').style.display = 'block';
+    document.getElementById('bossName').textContent = boss.name;
+    updateBossBar();
+    setTimeout(() => sounds.boss(), 500);
+  } else {
+    document.getElementById('bossBar').style.display = 'none';
+  }
+
+  // ⚡ در Endless، اطلاعات موج رو نمایش بده
+  if (gameMode === 'endless') {
+    state.message = `${t('wave')} ${state.endlessWave} | ${t('waveSizeInfo')} ${SIZE}×${SIZE} | ${t('waveHidesInfo')} ${cfg.hides}`;
+  }
+
+  buildBoard();
+  renderBoard();
+  updateStats();
+  updateEffects();
+}
+
+function buildBoard() {
+  const board = document.getElementById('board');
+  const SIZE = state.size;
+  board.style.gridTemplateColumns = `repeat(${SIZE}, 1fr)`;
+  board.innerHTML = '';
+  cellCache = [];
+  
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.key = `${r},${c}`;
+      board.appendChild(cell);
+      cellCache.push(cell);
+    }
+  }
+}
+
+function updateBossBar() {
+  if (!state.boss) return;
+  const pct = (state.boss.hp / state.boss.maxHp) * 100;
+  document.getElementById('bossFill').style.width = pct + '%';
+}
+
+// ═══════════════════════════════════════════════════════════
+// ⏱️ تایمر — با requestAnimationFrame (روون و دقیق)
+// ═══════════════════════════════════════════════════════════
+function startTimer() {
+  if (state.started) return;
+  state.started = true;
+  state.startTime = Date.now();
+  state.lastTickTime = performance.now();
+  progress.stats.totalGames++;
+  saveProgress();
+  
+  if (musicOn && soundOn) {
+    initAudio();
+    startMusic();
+  }
+
+  if (rafId) cancelAnimationFrame(rafId);
+  
+  function tick(now) {
+    if (state.ended) return;
+    
+    const delta = (now - state.lastTickTime) / 1000;
+    state.lastTickTime = now;
+    
+    // کاهش زمان (با دلتا)
+    if (delta > 0 && delta < 1) {
+      state.timeLeft -= delta;
+    } else {
+      state.timeLeft -= 0.1;  // fallback
+    }
+    
+    // صدای tick در ۱۰ ثانیه آخر
+    if (state.timeLeft <= 10 && state.timeLeft > 0) {
+      const currentSec = Math.ceil(state.timeLeft);
+      if (state._lastTickSec !== currentSec) {
+        state._lastTickSec = currentSec;
+        sounds.tick();
+        vibrate(20);
+      }
+    }
+    
+    // حرکت باس در خشم
+    if (state.boss && state.boss.hp <= state.boss.rageAt && Math.random() < 0.005) {
+      moveBoss();
+      renderBoard();
+    }
+    
+    // بررسی پایان
+    if (state.timeLeft <= 0) {
+      state.timeLeft = 0;
+      updateStats();
+      endGame();
+      return;
+    }
+    
+    updateStats();
+    rafId = requestAnimationFrame(tick);
+  }
+  
+  rafId = requestAnimationFrame(tick);
+}
+
+function stopTimer() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+}
+
+function renderBoard() {
+  const xray = state.activeEffects.xray > 0;
+  const board = document.getElementById('board');
+  board.classList.toggle('frozen', state.activeEffects.freeze > 0);
+  board.classList.toggle('boss-rage', state.boss && state.boss.hp <= state.boss.rageAt);
+  
+  for (let i = 0; i < cellCache.length; i++) {
+    const cell = cellCache[i];
+    const key = cell.dataset.key;
+    const [r, c] = key.split(',').map(Number);
+    
+    cell.className = 'cell';
+    cell.textContent = '';
+    
+    if (state.boss && r === state.boss.pos[0] && c === state.boss.pos[1]) {
+      cell.classList.add('boss');
+      if (state.boss.hp <= state.boss.rageAt) cell.classList.add('boss-damaged');
+      cell.textContent = state.boss.icon;
+    } else if (r === state.player[0] && c === state.player[1]) {
+      cell.classList.add('player');
+      cell.textContent = '🧍';
+    } else if (state.player2 && r === state.player2[0] && c === state.player2[1]) {
+      cell.classList.add('player2');
+      cell.textContent = '🧑';
+    } else if (state.found.has(key)) {
+      cell.classList.add('found');
+      cell.textContent = '👤';
+    } else if (state.traps.has(key) && xray) {
+      cell.classList.add('trap');
+      cell.textContent = '💀';
+    } else if (xray && state.hidden.has(key)) {
+      cell.classList.add('revealed');
+      cell.textContent = '👻';
+    } else if (state.powerups.has(key) && (xray || Math.random() < 0.15)) {
+      cell.classList.add('powerup');
+      cell.textContent = POWERUP_ICONS[state.powerups.get(key)];
+    }
+  }
+}
+
+function updateStats() {
+  const timeEl = document.getElementById('time');
+  timeEl.textContent = Math.ceil(state.timeLeft);
+  document.getElementById('score').textContent = state.score;
+  document.getElementById('moves').textContent = state.moves;
+  document.getElementById('hints').textContent = state.hints;
+  document.getElementById('energy').textContent = state.energy;
+
+  timeEl.className = 'stat-value';
+  if (state.timeLeft < 20) timeEl.classList.add('danger');
+  else if (state.timeLeft < 45) timeEl.classList.add('warn');
+
+  const energyEl = document.getElementById('energy');
+  energyEl.className = 'stat-value';
+  if (state.energy < 10) energyEl.classList.add('danger');
+  else if (state.energy < 20) energyEl.classList.add('warn');
+
+  const pct = (state.timeLeft / state.timeMax) * 100;
+  document.getElementById('timerFill').style.width = pct + '%';
+
+  const sensor = document.getElementById('sensor');
+  const dist = closestDistance();
+  if (dist <= 1) { sensor.className = 'sensor hot'; sensor.textContent = t('sensorHot'); }
+  else if (dist <= 3) { sensor.className = 'sensor warm'; sensor.textContent = t('sensorWarm'); }
+  else { sensor.className = 'sensor cold'; sensor.textContent = t('sensorCold'); }
+
+  document.getElementById('message').textContent = state.message;
+  document.getElementById('hintBtn').disabled = state.hints <= 0 || state.ended || !state.hidden.size;
+}
+
+function updateEffects() {
+  const el = document.getElementById('effects');
+  el.innerHTML = '';
+  if (state.activeEffects.freeze > 0) {
+    const b = document.createElement('span');
+    b.className = 'effect-badge';
+    b.textContent = `❄️ ${state.activeEffects.freeze}`;
+    el.appendChild(b);
+  }
+  if (state.activeEffects.xray > 0) {
+    const b = document.createElement('span');
+    b.className = 'effect-badge';
+    b.textContent = `👁️ ${state.activeEffects.xray.toFixed(1)}s`;
+    el.appendChild(b);
+  }
+}
+
+function closestDistance() {
+  if (!state.hidden.size) return 99;
+  let min = 99;
+  for (const key of state.hidden) {
+    const [r, c] = key.split(',').map(Number);
+    const d = Math.abs(r - state.player[0]) + Math.abs(c - state.player[1]);
+    if (d < min) min = d;
+  }
+  return min;
+}
+
+function move(dr, dc, which = null) {
+  if (state.ended) return;
+  initAudio();
+  if (!state.started) startTimer();
+
+  if (gameMode === 'coop' && !which) which = state.currentTurn;
+  if (gameMode !== 'coop') which = 'p1';
+
+  if (gameMode === 'coop') {
+    if (which === 'p1' && state.currentTurn !== 'p1') return;
+    if (which === 'p2' && state.currentTurn !== 'p2') return;
+  }
+
+  if (state.energy <= 0) { state.message = t('energyOut'); updateStats(); return; }
+
+  let pos = which === 'p2' ? state.player2 : state.player;
+  const nr = pos[0] + dr;
+  const nc = pos[1] + dc;
+
+  if (nr < 0 || nr >= state.size || nc < 0 || nc >= state.size) {
+    state.message = t('outOfBoard');
+    sounds.error(); vibrate(50); updateStats(); return;
+  }
+
+  if (which === 'p1' && state.player2 && nr === state.player2[0] && nc === state.player2[1]) {
+    state.message = t('otherPlayerThere'); sounds.error(); updateStats(); return;
+  }
+  if (which === 'p2' && nr === state.player[0] && nc === state.player[1]) {
+    state.message = t('otherPlayerThere'); sounds.error(); updateStats(); return;
+  }
+
+  if (which === 'p2') state.player2 = [nr, nc];
+  else state.player = [nr, nc];
+
+  state.moves++;
+  state.energy--;
+  state.message = '';
+  sounds.move();
+  vibrate(10);
+
+  const key = `${nr},${nc}`;
+
+  if (state.boss && state.boss.pos[0] === nr && state.boss.pos[1] === nc) {
+    state.boss.hp--;
+    state.score += 200;
+    state.message = `${t('hitBoss')} (${state.boss.hp}/${state.boss.maxHp})`;
+    sounds.bossHit(); vibrate([50, 30, 50]);
+    updateBossBar();
+
+    if (state.boss.hp > 0) moveBoss();
+    else {
+      state.score += 500;
+      state.message = t('bossDefeated');
+      sounds.found();
+      if (state.boss.name.includes('روح')) unlockAchievement('boss_slayer');
+      if (state.boss.name.includes('سایه')) unlockAchievement('final_boss');
+      state.boss = null;
+      document.getElementById('bossBar').style.display = 'none';
+    }
+
+    if (state.found.size === state.cfg.hides && !state.boss) { completeStage(); return; }
+    renderBoard(); updateStats(); return;
+  }
+
+  if (state.hidden.has(key)) {
+    state.hidden.delete(key);
+    state.found.add(key);
+    state.score += 100;
+    state.message = t('foundPerson');
+    sounds.found(); vibrate([30, 20, 30]);
+  }
+
+  if (state.powerups.has(key)) {
+    const type = state.powerups.get(key);
+    state.powerups.delete(key);
+    applyPowerup(type);
+    sounds.powerup();
+    state.powerupsThisStage++;
+    progress.powerupsCollected++;
+    if (progress.powerupsCollected >= 10) unlockAchievement('collector');
+    saveProgress();
+  }
+
+  if (state.traps.has(key)) {
+    state.traps.delete(key);
+    state.energy = Math.max(0, state.energy - 15);
+    state.score = Math.max(0, state.score - 50);
+    state.message = t('trapHit');
+    sounds.error(); vibrate([100, 50, 100]);
+  }
+
+  if (state.moves % 3 === 0) {
+    if (state.activeEffects.freeze > 0) {
+      state.activeEffects.freeze--;
+      state.message = t('frozenMsg');
+    } else {
+      moveHidden();
+    }
+  }
+
+  if (state.activeEffects.xray > 0) {
+    state.activeEffects.xray = Math.max(0, state.activeEffects.xray - 0.5);
+  }
+
+  if (gameMode === 'coop' && which) {
+    state.currentTurn = which === 'p1' ? 'p2' : 'p1';
+  }
+
+  if (state.found.size === state.cfg.hides && !state.boss) { completeStage(); return; }
+
+  renderBoard();
+  updateStats();
+  updateEffects();
+}
+
+function moveBoss() {
+  if (!state.boss) return;
+  const [br, bc] = state.boss.pos;
+  const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+  dirs.sort(() => Math.random() - 0.5);
+  for (const [dr, dc] of dirs) {
+    const nr = br + dr, nc = bc + dc;
+    if (nr < 0 || nr >= state.size || nc < 0 || nc >= state.size) continue;
+    if (nr === state.player[0] && nc === state.player[1]) continue;
+    if (state.player2 && nr === state.player2[0] && nc === state.player2[1]) continue;
+    state.boss.pos = [nr, nc];
+    break;
+  }
+}
+
+function applyPowerup(type) {
+  switch (type) {
+    case 'freeze': state.activeEffects.freeze = 5; state.message = t('powerupFreeze'); break;
+    case 'xray': state.activeEffects.xray = 3; state.message = t('powerupXray'); break;
+    case 'time': state.timeLeft = Math.min(state.timeMax, state.timeLeft + 10); state.message = t('powerupTime'); break;
+    case 'energy': state.energy = Math.min(state.energyMax, state.energy + 15); state.message = t('powerupEnergy'); break;
+  }
+  state.score += 50;
+}
+
+function moveHidden() {
+  const newHidden = new Set();
+  for (const key of state.hidden) {
+    const [r, c] = key.split(',').map(Number);
+    if (Math.random() < 0.7) {
+      const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+      dirs.sort(() => Math.random() - 0.5);
+      let moved = false;
+      for (const [dr, dc] of dirs) {
+        const nr = r + dr, nc = c + dc;
+        const nkey = `${nr},${nc}`;
+        const distP1 = Math.abs(nr - state.player[0]) + Math.abs(nc - state.player[1]);
+        const distP2 = state.player2 ? Math.abs(nr - state.player2[0]) + Math.abs(nc - state.player2[1]) : 99;
+        if (nr >= 0 && nr < state.size && nc >= 0 && nc < state.size &&
+            nkey !== `${state.player[0]},${state.player[1]}` &&
+            (!state.player2 || nkey !== `${state.player2[0]},${state.player2[1]}`) &&
+            !newHidden.has(nkey) && !state.found.has(nkey) &&
+            distP1 > 1 && distP2 > 1) {
+          newHidden.add(nkey);
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) newHidden.add(key);
+    } else newHidden.add(key);
+  }
+  state.hidden = newHidden;
+}
+
+function useHint() {
+  if (state.ended || state.hints <= 0) return;
+  initAudio();
+  if (!state.started) startTimer();
+  if (!state.hidden.size) { state.message = t('allFound'); updateStats(); return; }
+
+  let closest = null, minDist = 99;
+  for (const key of state.hidden) {
+    const [r, c] = key.split(',').map(Number);
+    const d = Math.abs(r - state.player[0]) + Math.abs(c - state.player[1]);
+    if (d < minDist) { minDist = d; closest = key; }
+  }
+
+  state.hints--;
+  state.usedHint = true;
+  state.score = Math.max(0, state.score - 30);
+  state.message = `${t('hintMsg')} ${minDist} ${t('hintFar')}`;
+  sounds.hint();
+
+  if (closest) {
+    const cell = cellCache.find(c => c.dataset.key === closest);
+    if (cell) {
+      cell.classList.add('hint');
+      setTimeout(() => cell.classList.remove('hint'), 1000);
+    }
+  }
+  updateStats();
+}
+
+function completeStage() {
+  state.ended = true;
+  stopTimer();
+  stopMusic();
+  sounds.win();
+  vibrate([100, 50, 100]);
+
+  const elapsed = (Date.now() - state.startTime) / 1000;
+  state.score += Math.floor(state.timeLeft * 5);
+  progress.stats.totalWins++;
+  progress.stats.totalMoves += state.moves;
+  progress.stats.totalScore += state.score;
+
+  if (gameMode === 'endless') {
+    state.endlessTotalScore += state.score;
+    if (state.endlessWave > progress.endlessBest) progress.endlessBest = state.endlessWave;
+    if (state.endlessTotalScore > progress.endlessBestScore) progress.endlessBestScore = state.endlessTotalScore;
+    if (state.endlessWave >= 10) unlockAchievement('endless_10');
+    if (state.endlessWave >= 20) unlockAchievement('endless_20');
+    if (state.endlessWave >= 30) unlockAchievement('endless_30');
+    saveProgress();
+
+    // محاسبه موج بعدی برای نمایش
+    const nextWave = state.endlessWave + 1;
+    const nextSize = Math.min(12, 5 + Math.floor((nextWave - 1) / 2));
+    const nextHides = Math.min(12, 2 + Math.floor((nextWave - 1) / 2));
+
+    const overlay = document.getElementById('endOverlay');
+    document.getElementById('modalTitle').textContent = `♾️ ${t('waveWon')} ${state.endlessWave}`;
+    document.getElementById('modalTitle').style.color = '#9d00ff';
+    document.getElementById('modalScore').textContent = state.endlessTotalScore;
+    document.getElementById('modalDetail').innerHTML = `
+      <div>${t('scoreThisWave')} ${state.score}</div>
+      <div>${t('bestWave')} ${progress.endlessBest}</div>
+      <div>${t('bestScore')} ${progress.endlessBestScore}</div>
+      <div style="margin-top:8px;color:#9d00ff">
+        ${t('nextWave')} ${nextWave}: ${nextSize}×${nextSize}, ${nextHides} ${t('waveHidesInfo')}
+      </div>`;
+    document.getElementById('modalStars').innerHTML = '';
+    const nextBtn = document.getElementById('nextBtn');
+    nextBtn.style.display = 'inline-block';
+    nextBtn.textContent = `${t('nextWaveBtn')} ${nextWave}`;
+    overlay.classList.add('show');
+    renderBoard(); updateStats();
+    return;
+  }
+
+  if (gameMode === 'daily') {
+    const today = getTodayKey();
+    if (!progress.dailyCompleted.includes(today)) progress.dailyCompleted.push(today);
+    progress.dailyBest[today] = Math.max(progress.dailyBest[today] || 0, state.score);
+    unlockAchievement('daily_win');
+
+    if (progress.dailyCompleted.length >= 3) {
+      const sorted = [...progress.dailyCompleted].sort();
+      for (let i = 0; i <= sorted.length - 3; i++) {
+        const d1 = new Date(sorted[i]);
+        const d2 = new Date(sorted[i + 1]);
+        const d3 = new Date(sorted[i + 2]);
+        if ((d2 - d1) / 86400000 === 1 && (d3 - d2) / 86400000 === 1) { unlockAchievement('daily_3'); break; }
+      }
+    }
+
+    saveProgress(); saveScore();
+
+    const overlay = document.getElementById('endOverlay');
+    document.getElementById('modalTitle').textContent = t('dailyWon');
+    document.getElementById('modalTitle').style.color = '#00ff88';
+    document.getElementById('modalScore').textContent = state.score;
+    document.getElementById('modalDetail').innerHTML = `
+      <div>${t('todayDate')} ${today}</div>
+      <div>${t('bestToday')} ${progress.dailyBest[today]}</div>
+      <div>${t('daysCompleted')} ${progress.dailyCompleted.length}</div>`;
+    let stars = 1;
+    if (state.timeLeft / state.timeMax > 0.3) stars = 2;
+    if (state.timeLeft / state.timeMax > 0.5) stars = 3;
+    document.getElementById('modalStars').innerHTML = [1, 2, 3].map(i =>
+      `<span class="star ${i <= stars ? 'active' : ''}">⭐</span>`).join('');
+    document.getElementById('nextBtn').style.display = 'none';
+    overlay.classList.add('show');
+    renderBoard(); updateStats();
+    return;
+  }
+
+  let stars = 1;
+  const timeRatio = state.timeLeft / state.timeMax;
+  if (timeRatio > 0.3) stars = 2;
+  if (timeRatio > 0.5) stars = 3;
+
+  unlockAchievement('first_win');
+  if (!state.usedHint) unlockAchievement('perfect');
+  if (elapsed < 30) unlockAchievement('speedster');
+  if (gameMode === 'coop') unlockAchievement('coop_master');
+
+  const stageId = state.cfg.id;
+  progress.stageStars[stageId] = Math.max(progress.stageStars[stageId] || 0, stars);
+  const nextStageId = stageId + 1;
+  if (nextStageId <= STAGES.length && !progress.unlockedStages.includes(nextStageId)) {
+    progress.unlockedStages.push(nextStageId);
+  }
+  progress.currentStage = Math.min(nextStageId, STAGES.length);
+  if (progress.unlockedStages.length === STAGES.length) unlockAchievement('all_stages');
+  saveProgress(); saveScore();
+
+  const overlay = document.getElementById('endOverlay');
+  document.getElementById('modalTitle').textContent = t('stageWon');
+  document.getElementById('modalTitle').style.color = '#00ff88';
+  document.getElementById('modalScore').textContent = state.score;
+  document.getElementById('modalDetail').innerHTML = `
+    <div>${t('stage')} ${stageId}: ${state.cfg.name}</div>
+    <div>${t('remainingTime')} ${Math.ceil(state.timeLeft)}</div>
+    <div>${t('movesMade')} ${state.moves}</div>`;
+  document.getElementById('modalStars').innerHTML = [1, 2, 3].map(i =>
+    `<span class="star ${i <= stars ? 'active' : ''}">⭐</span>`).join('');
+
+  const nextBtn = document.getElementById('nextBtn');
+  if (nextStageId <= STAGES.length) {
+    nextBtn.style.display = 'inline-block';
+    nextBtn.textContent = `${t('nextStage')} ${nextStageId}`;
+  } else {
+    nextBtn.style.display = 'none';
+    document.getElementById('modalTitle').textContent = t('allStagesDone');
+    document.getElementById('modalDetail').innerHTML += `<div style="color:#ffd700;margin-top:10px">${t('championMsg')}</div>`;
+  }
+
+  overlay.classList.add('show');
+  renderBoard(); updateStats();
+}
+
+function endGame() {
+  state.ended = true;
+  stopTimer();
+  stopMusic();
+  sounds.lose();
+  vibrate([200, 100, 200]);
+
+  if (gameMode === 'endless') {
+    if (state.endlessTotalScore + state.score > progress.endlessBestScore) {
+      progress.endlessBestScore = state.endlessTotalScore + state.score;
+    }
+    saveProgress();
+  }
+
+  const overlay = document.getElementById('endOverlay');
+  document.getElementById('modalTitle').textContent = t('stageLost');
+  document.getElementById('modalTitle').style.color = '#ff0066';
+  document.getElementById('modalScore').textContent = gameMode === 'endless' ? state.endlessTotalScore + state.score : state.score;
+
+  let detailText = '';
+  if (gameMode === 'endless') {
+    detailText = `${t('wave')} ${state.endlessWave} (${state.size}×${state.size})`;
+    detailText += `<br>${t('bestWave')} ${progress.endlessBest} | ${progress.endlessBestScore}`;
+  } else if (gameMode === 'daily') detailText = t('dailyLost');
+  else {
+    let remaining = state.cfg.hides - state.found.size;
+    detailText = `${remaining} ${t('remainingHides')}`;
+    if (state.boss) detailText += t('bossAlive');
+  }
+  document.getElementById('modalDetail').innerHTML = detailText;
+  document.getElementById('modalStars').innerHTML = '<span class="star">⭐</span><span class="star">⭐</span><span class="star">⭐</span>';
+  document.getElementById('nextBtn').style.display = 'none';
+  overlay.classList.add('show');
+  renderBoard(); updateStats();
+}
+
+function nextStage() {
+  document.getElementById('endOverlay').classList.remove('show');
+  if (gameMode === 'endless') { state.endlessWave++; restart(); }
+  else restart();
+}
+
+function restart() {
+  stopTimer();
+  stopMusic();
+  const endlessWave = (gameMode === 'endless') ? (state.endlessWave || 1) : 0;
+  const endlessTotalScore = (gameMode === 'endless') ? (state.endlessTotalScore || 0) : 0;
+  initGame();
+  if (gameMode === 'endless') {
+    state.endlessWave = endlessWave;
+    state.endlessTotalScore = endlessTotalScore;
+  }
+}
+
+function saveScore() {
+  try {
+    const scores = JSON.parse(localStorage.getItem('hs_scores_v4') || '[]');
+    scores.push({
+      score: state.score, stage: state.cfg.id,
+      mode: gameMode, moves: state.moves,
+      date: new Date().toLocaleDateString('fa-IR'),
+    });
+    scores.sort((a, b) => b.score - a.score);
+    localStorage.setItem('hs_scores_v4', JSON.stringify(scores.slice(0, 20)));
+  } catch(e) {}
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+function showLeaderboard() {
+  const list = document.getElementById('leaderboard');
+  try {
+    const scores = JSON.parse(localStorage.getItem('hs_scores_v4') || '[]');
+    if (!scores.length) {
+      list.innerHTML = `<p style="text-align:center;color:#aaa;padding:20px">${t('noScore')}</p>`;
+    } else {
+      list.innerHTML = scores.map((s, i) => {
+        const rank = i + 1;
+        const badge = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+        const modeIcons = { campaign:'🗺️', coop:'👥', endless:'♾️', daily:'📅' };
+        return `<div style="display:flex;justify-content:space-between;padding:8px 12px;background:rgba(0,255,136,0.08);border-radius:8px;margin-bottom:5px">
+          <div><span style="font-weight:bold;margin-left:6px;color:#ffd700">${badge}</span>${modeIcons[s.mode] || '🎯'} ${s.stage}</div>
+          <div style="text-align:left"><div style="color:#00ff88;font-weight:bold">${s.score}</div>
+          <div style="font-size:0.65em;color:#888">${s.date}</div></div></div>`;
+      }).join('');
+    }
+  } catch(e) { list.innerHTML = '<p>Error</p>'; }
+  document.getElementById('leaderboardOverlay').classList.add('show');
+}
+
+function showMap() {
+  const map = document.getElementById('stageMap');
+  map.innerHTML = '';
+  STAGES.forEach(stage => {
+    const unlocked = progress.unlockedStages.includes(stage.id);
+    const stars = progress.stageStars[stage.id] || 0;
+    const isBoss = !!stage.boss;
+    const isCurrent = stage.id === progress.currentStage;
+    const node = document.createElement('div');
+    node.className = 'stage-node ' + (unlocked ? 'unlocked' : 'locked');
+    if (isBoss) node.classList.add('boss-node');
+    if (isCurrent) node.classList.add('current');
+    if (isBoss && unlocked) {
+      node.innerHTML = `<div class="stage-boss-icon">${stage.boss === 'ghost' ? '👻' : '👤'}</div>
+        <div style="font-size:0.65em;color:#ff0066">باس</div>`;
+    } else {
+      node.innerHTML = `<div class="stage-num">${unlocked ? stage.id : '🔒'}</div>
+        <div class="stage-stars">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>`;
+    }
+    if (unlocked) {
+      node.onclick = () => {
+        gameMode = 'campaign';
+        progress.currentStage = stage.id;
+        saveProgress();
+        closeModal('mapOverlay');
+        restart();
+      };
+    }
+    map.appendChild(node);
+  });
+  document.getElementById('mapOverlay').classList.add('show');
+}
+
+function showAchievements() {
+  const list = document.getElementById('achievementsList');
+  list.innerHTML = ACHIEVEMENT_KEYS.map(key => {
+    const unlocked = progress.achievements.includes(key);
+    const map = ACH_TRANSLATION_MAP[key];
+    const icon = ACH_ICONS[key];
+    const name = map ? t(map[0]) : key;
+    const desc = map ? t(map[1]) : '';
+    return `<div class="achievement ${unlocked ? 'unlocked' : 'locked'}">
+      <div class="ach-icon">${unlocked ? icon : '🔒'}</div>
+      <div class="ach-info"><div class="ach-name">${name}</div>
+      <div class="ach-desc">${desc}</div></div></div>`;
+  }).join('');
+  document.getElementById('achievementsOverlay').classList.add('show');
+}
+
+function showStats() {
+  const list = document.getElementById('statsList');
+  const winRate = progress.stats.totalGames > 0
+    ? Math.round((progress.stats.totalWins / progress.stats.totalGames) * 100) : 0;
+  list.innerHTML = `
+    <div class="stat-card"><span>${t('statGames')}</span><span class="stat-card-value">${progress.stats.totalGames}</span></div>
+    <div class="stat-card"><span>${t('statWins')}</span><span class="stat-card-value">${progress.stats.totalWins}</span></div>
+    <div class="stat-card"><span>${t('statWinRate')}</span><span class="stat-card-value">${winRate}%</span></div>
+    <div class="stat-card"><span>${t('statMoves')}</span><span class="stat-card-value">${progress.stats.totalMoves}</span></div>
+    <div class="stat-card"><span>${t('statScore')}</span><span class="stat-card-value">${progress.stats.totalScore}</span></div>
+    <div class="stat-card"><span>${t('statBestWave')}</span><span class="stat-card-value">${progress.endlessBest}</span></div>
+    <div class="stat-card"><span>${t('statBestScore')}</span><span class="stat-card-value">${progress.endlessBestScore}</span></div>
+    <div class="stat-card"><span>${t('statDailyDays')}</span><span class="stat-card-value">${progress.dailyCompleted.length}</span></div>
+    <div class="stat-card"><span>${t('statAchievements')}</span><span class="stat-card-value">${progress.achievements.length} / ${ACHIEVEMENT_KEYS.length}</span></div>`;
+  document.getElementById('statsOverlay').classList.add('show');
+}
+
+function showSettings() {
+  try {
+    const savedMusic = localStorage.getItem('hs_musicVol');
+    const savedSfx = localStorage.getItem('hs_sfxVol');
+    const savedMusicOn = localStorage.getItem('hs_music');
+    const savedVib = localStorage.getItem('hs_vibration');
+    if (savedMusic) { document.getElementById('musicVolume').value = savedMusic; updateMusicVolume(savedMusic); }
+    if (savedSfx) { document.getElementById('sfxVolume').value = savedSfx; updateSfxVolume(savedSfx); }
+    if (savedMusicOn === '0') { musicOn = false; document.getElementById('musicToggleBtn').textContent = t('musicBtnOff'); }
+    else { musicOn = true; document.getElementById('musicToggleBtn').textContent = t('musicBtnOn'); }
+    if (savedVib === '0') { vibrationOn = false; document.getElementById('vibrationToggleBtn').textContent = t('vibrationOff'); }
+    else { vibrationOn = true; document.getElementById('vibrationToggleBtn').textContent = t('vibrationOn'); }
+  } catch(e) {}
+  document.getElementById('settingsOverlay').classList.add('show');
+}
+
+function showModeSelect() {
+  document.getElementById('modeSelectOverlay').classList.add('show');
+  updateModeUI();
+}
+
+function selectGameMode(mode) {
+  gameMode = mode;
+  if (mode === 'coop') settings.mode = 'coop';
+  else settings.mode = 'solo';
+  updateModeUI();
+}
+
+function updateModeUI() {
+  document.querySelectorAll('.gm-card').forEach(el => {
+    el.classList.toggle('selected', el.dataset.gm === gameMode);
+  });
+  const desc = document.getElementById('modeDescription');
+  if (gameMode === 'campaign') {
+    desc.innerHTML = `<div class="info-box"><p>${t('campaignInfo1')}</p><p>${t('campaignInfo2')}</p></div>`;
+  } else if (gameMode === 'endless') {
+    desc.innerHTML = `<div class="info-box endless">
+      <p>${t('endlessInfo1')}</p>
+      <p>${t('endlessInfo2')} ${progress.endlessBest}</p>
+      <p>${t('endlessInfo3')} ${progress.endlessBestScore}</p>
+      <p>${t('endlessInfo4')}</p></div>`;
+  } else if (gameMode === 'daily') {
+    const today = getTodayKey();
+    const completed = progress.dailyCompleted.includes(today);
+    desc.innerHTML = `<div class="info-box daily">
+      <p>${t('dailyInfo1')} ${today}</p>
+      <p>${t('dailyInfo2')}</p>
+      <p>${completed ? t('dailyInfo3') : t('dailyInfo4')}</p>
+      <p>${t('dailyInfo5')} ${progress.dailyBest[today] || 0}</p></div>`;
+  } else if (gameMode === 'coop') {
+    desc.innerHTML = `<div class="info-box">
+      <p>${t('coopInfo1')}</p><p>${t('coopInfo2')}</p>
+      <p>${t('coopInfo3')}</p><p>${t('coopInfo4')}</p></div>`;
+  }
+}
+
+function applyGameMode() {
+  closeModal('modeSelectOverlay');
+  restart();
+}
+
+document.addEventListener('keydown', (e) => {
+  const key = e.key.toLowerCase();
+  if (gameMode === 'coop') {
+    if (key === 'w') { e.preventDefault(); move(-1, 0, 'p1'); }
+    else if (key === 's') { e.preventDefault(); move(1, 0, 'p1'); }
+    else if (key === 'a') { e.preventDefault(); move(0, -1, 'p1'); }
+    else if (key === 'd') { e.preventDefault(); move(0, 1, 'p1'); }
+    else if (key === 'arrowup') { e.preventDefault(); move(-1, 0, 'p2'); }
+    else if (key === 'arrowdown') { e.preventDefault(); move(1, 0, 'p2'); }
+    else if (key === 'arrowleft') { e.preventDefault(); move(0, -1, 'p2'); }
+    else if (key === 'arrowright') { e.preventDefault(); move(0, 1, 'p2'); }
+  } else {
+    if (key === 'w' || key === 'arrowup') { e.preventDefault(); move(-1, 0); }
+    else if (key === 's' || key === 'arrowdown') { e.preventDefault(); move(1, 0); }
+    else if (key === 'a' || key === 'arrowleft') { e.preventDefault(); move(0, -1); }
+    else if (key === 'd' || key === 'arrowright') { e.preventDefault(); move(0, 1); }
+  }
+  if (key === 'h') { e.preventDefault(); useHint(); }
+  else if (key === 'r') { e.preventDefault(); restart(); }
+  else if (key === 'm') { e.preventDefault(); showModeSelect(); }
+});
+
+function loadSettings() {
+  try {
+    const savedLang = localStorage.getItem('hs_lang');
+    if (savedLang && TRANSLATIONS[savedLang]) {
+      currentLang = savedLang;
+      currentTranslations = TRANSLATIONS[savedLang];
+      document.documentElement.lang = savedLang;
+      document.documentElement.dir = LANG_META[savedLang].rtl ? 'rtl' : 'ltr';
+    }
+    const savedSound = localStorage.getItem('hs_sound');
+    if (savedSound === '0') { soundOn = false; document.getElementById('soundBtn').textContent = '🔇'; }
+    const savedMusicVol = localStorage.getItem('hs_musicVol');
+    if (savedMusicVol) {
+      musicVolume = savedMusicVol / 100;
+      document.getElementById('musicVolume').value = savedMusicVol;
+      document.getElementById('musicVolVal').textContent = savedMusicVol + '%';
+    }
+    const savedSfxVol = localStorage.getItem('hs_sfxVol');
+    if (savedSfxVol) {
+      sfxVolume = savedSfxVol / 100;
+      document.getElementById('sfxVolume').value = savedSfxVol;
+      document.getElementById('sfxVolVal').textContent = savedSfxVol + '%';
+    }
+    const savedMusic = localStorage.getItem('hs_music');
+    if (savedMusic === '0') { musicOn = false; document.getElementById('musicToggleBtn').textContent = t('musicBtnOff'); }
+    const savedVib = localStorage.getItem('hs_vibration');
+    if (savedVib === '0') { vibrationOn = false; document.getElementById('vibrationToggleBtn').textContent = t('vibrationOff'); }
+  } catch(e) {}
+}
+
+loadProgress();
+loadSettings();
+initGame();
+updateAllTexts();
+
+if (progress.stats.totalGames === 0) {
+  setTimeout(() => showModeSelect(), 300);
+}
+</script>
+</body>
+</html>
