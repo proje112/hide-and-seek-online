@@ -7,6 +7,7 @@ const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
+
 const io = new Server(server, {
   cors: { origin: '*' }
 });
@@ -18,13 +19,15 @@ const MAX_PLAYERS = 8;
 const SIZE = 9;
 const HIDE_SECONDS = 15;
 const ROUND_SECONDS = 180;
+const MAX_CHAT_LENGTH = 250;
 
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/health', (_req, res) => {
   res.json({
     ok: true,
-    game: 'قایم‌باشک آنلاین'
+    game: 'قایم‌باشک آنلاین',
+    version: '2.0'
   });
 });
 
@@ -32,9 +35,17 @@ function code() {
   return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
+function cleanText(value, maxLength) {
+  return String(value || '')
+    .replace(/[<>]/g, '')
+    .trim()
+    .slice(0, maxLength);
+}
+
 function roomPublic(room) {
   return {
     code: room.code,
+    name: room.name,
     hostId: room.hostId,
     phase: room.phase,
     players: [...room.players.values()].map(p => ({
@@ -51,8 +62,28 @@ function roomPublic(room) {
   };
 }
 
+function publicRooms() {
+  return [...rooms.values()]
+    .filter(room =>
+      room.phase === 'waiting' &&
+      room.players.size < MAX_PLAYERS
+    )
+    .map(room => ({
+      code: room.code,
+      name: room.name,
+      players: room.players.size,
+      capacity: MAX_PLAYERS,
+      hostName: room.players.get(room.hostId)?.name || 'میزبان'
+    }));
+}
+
+function updateRoomList() {
+  io.emit('rooms:list', publicRooms());
+}
+
 function emitRoom(room) {
   io.to(room.code).emit('room:update', roomPublic(room));
+  updateRoomList();
 }
 
 function emitPositions(room) {
@@ -190,16 +221,21 @@ function beginRound(room, requestedSeeker = null) {
 }
 
 io.on('connection', socket => {
+  socket.emit('rooms:list', publicRooms());
 
-  socket.on('room:create', ({ name }, cb = () => {}) => {
-    name = String(name || '').trim().slice(0, 18);
+  socket.on('rooms:get', () => {
+    socket.emit('rooms:list', publicRooms());
+  });
+
+  socket.on('room:create', ({ name, roomName }, cb = () => {}) => {
+    name = cleanText(name, 18);
+    roomName = cleanText(roomName, 30);
 
     if (!name) {
-      return cb({
-        ok: false,
-        error: 'نام بازیکن را وارد کن.'
-      });
+      return cb({ ok: false, error: 'نام بازیکن را وارد کن.' });
     }
+
+    if (!roomName) roomName = `اتاق ${name}`;
 
     let roomCode;
 
@@ -209,6 +245,7 @@ io.on('connection', socket => {
 
     const room = {
       code: roomCode,
+      name: roomName,
       hostId: socket.id,
       players: new Map(),
       phase: 'waiting',
@@ -217,7 +254,8 @@ io.on('connection', socket => {
       round: 0,
       secondsLeft: 0,
       clock: null,
-      foundIds: new Set()
+      foundIds: new Set(),
+      chatHistory: []
     };
 
     room.players.set(socket.id, {
@@ -225,7 +263,8 @@ io.on('connection', socket => {
       name,
       ready: true,
       found: false,
-      pos: null
+      pos: null,
+      lastChatAt: 0
     });
 
     rooms.set(roomCode, room);
@@ -233,45 +272,42 @@ io.on('connection', socket => {
     socket.join(roomCode);
     socket.data.roomCode = roomCode;
 
-    cb({
-      ok: true,
-      code: roomCode
-    });
+    cb({ ok: true, code: roomCode });
 
     emitRoom(room);
+
+    socket.emit('chat:history', room.chatHistory);
   });
 
   socket.on('room:join', ({ code: rawCode, name }, cb = () => {}) => {
     const roomCode = String(rawCode || '').trim().toUpperCase();
-    const nameClean = String(name || '').trim().slice(0, 18);
+    const nameClean = cleanText(name, 18);
 
     const room = rooms.get(roomCode);
 
     if (!nameClean) {
-      return cb({
-        ok: false,
-        error: 'نام بازیکن را وارد کن.'
-      });
+      return cb({ ok: false, error: 'نام بازیکن را وارد کن.' });
     }
 
     if (!room) {
-      return cb({
-        ok: false,
-        error: 'اتاق پیدا نشد.'
-      });
+      return cb({ ok: false, error: 'اتاق پیدا نشد.' });
     }
 
     if (room.players.size >= MAX_PLAYERS) {
-      return cb({
-        ok: false,
-        error: 'ظرفیت اتاق پر شده است.'
-      });
+      return cb({ ok: false, error: 'ظرفیت اتاق پر شده است.' });
     }
 
     if (room.phase !== 'waiting') {
       return cb({
         ok: false,
-        error: 'بازی این اتاق شروع شده؛ وارد اتاق دیگری شو.'
+        error: 'بازی این اتاق شروع شده است.'
+      });
+    }
+
+    if (socket.data.roomCode) {
+      return cb({
+        ok: false,
+        error: 'ابتدا از اتاق فعلی خارج شو.'
       });
     }
 
@@ -280,18 +316,68 @@ io.on('connection', socket => {
       name: nameClean,
       ready: true,
       found: false,
-      pos: null
+      pos: null,
+      lastChatAt: 0
     });
 
     socket.join(roomCode);
     socket.data.roomCode = roomCode;
 
-    cb({
-      ok: true,
-      code: roomCode
-    });
+    cb({ ok: true, code: roomCode });
 
     emitRoom(room);
+
+    socket.emit('chat:history', room.chatHistory);
+
+    io.to(roomCode).emit('chat:system', {
+      text: `${nameClean} وارد اتاق شد.`
+    });
+  });
+
+  // چت متنی اتاق
+  socket.on('chat:send', ({ text }, cb = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room) {
+      return cb({ ok: false, error: 'در اتاق نیستی.' });
+    }
+
+    const player = room.players.get(socket.id);
+    if (!player) {
+      return cb({ ok: false, error: 'بازیکن پیدا نشد.' });
+    }
+
+    const message = cleanText(text, MAX_CHAT_LENGTH);
+
+    if (!message) {
+      return cb({ ok: false, error: 'پیام خالی است.' });
+    }
+
+    const now = Date.now();
+
+    if (now - player.lastChatAt < 900) {
+      return cb({
+        ok: false,
+        error: 'برای ارسال پیام بعدی کمی صبر کن.'
+      });
+    }
+
+    player.lastChatAt = now;
+
+    const chatMessage = {
+      name: player.name,
+      text: message,
+      time: now
+    };
+
+    room.chatHistory.push(chatMessage);
+
+    if (room.chatHistory.length > 50) {
+      room.chatHistory.shift();
+    }
+
+    io.to(room.code).emit('chat:message', chatMessage);
+
+    cb({ ok: true });
   });
 
   socket.on('game:start', () => {
@@ -310,6 +396,8 @@ io.on('connection', socket => {
       );
     }
 
+    room.phase = 'hiding';
+    emitRoom(room);
     beginRound(room);
   });
 
@@ -404,6 +492,8 @@ function leaveRoom(socket, notify) {
 
   if (!room) return;
 
+  const leavingPlayer = room.players.get(socket.id);
+  const leavingName = leavingPlayer?.name || 'بازیکن';
   const wasSeeker = room.seekerId === socket.id;
 
   room.players.delete(socket.id);
@@ -416,12 +506,17 @@ function leaveRoom(socket, notify) {
   if (room.players.size === 0) {
     stopClock(room);
     rooms.delete(roomCode);
+    updateRoomList();
     return;
   }
 
   if (room.hostId === socket.id) {
     room.hostId = room.players.keys().next().value;
   }
+
+  io.to(roomCode).emit('chat:system', {
+    text: `${leavingName} از اتاق خارج شد.`
+  });
 
   if (wasSeeker && room.phase !== 'waiting') {
     stopClock(room);
