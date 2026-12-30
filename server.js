@@ -1,4 +1,3 @@
-
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -7,74 +6,262 @@ const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
-
-const io = new Server(server, {
-  cors: { origin: '*' }
-});
-
+const io = new Server(server, { cors: { origin: '*' } });
 const PORT = process.env.PORT || 3000;
 const rooms = new Map();
 
-const SIZE = 9;
+const SIZE = 23;
 const MAX_PLAYERS = 8;
 const HIDE_SECONDS = 15;
 const ROUND_SECONDS = 180;
 const MAX_CHAT_LENGTH = 250;
-
-// # دیوار، . مسیر، D در قفل‌شده
-const MAZE = [
-  '#########',
-  '#...#...#',
-  '#...#...#',
-  '#...D...#',
-  '#D.....D#',
-  '#...D...#',
-  '#...#...#',
-  '#...#...#',
-  '#########'
-];
-
-const DOOR_DEFINITIONS = [
-  { id: 'north', x: 4, y: 3, name: 'در شمالی' },
-  { id: 'west', x: 1, y: 4, name: 'در غربی' },
-  { id: 'east', x: 7, y: 4, name: 'در شرقی' },
-  { id: 'south', x: 4, y: 5, name: 'در جنوبی' }
-];
+const PUZZLE_TYPES = ['math', 'animals', 'planets', 'ai', 'geology', 'football', 'visual'];
+const DEFAULT_SETTINGS = { mapMode: 'increase', roomCount: 5, puzzleType: 'math' };
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.get('/health', (_req, res) => {
-  res.json({
-    ok: true,
-    game: 'قایم‌باشک آنلاین',
-    version: '3.1',
-    map: 'multi-room',
-    features: ['rooms', 'chat', 'maze', 'puzzles']
-  });
-});
+app.get('/health', (_req, res) => res.json({
+  ok: true,
+  game: 'قایم‌باشک آنلاین',
+  version: '4.0',
+  map: 'dynamic-multi-room',
+  features: ['rooms', 'chat', 'dynamic-maze', 'host-settings', 'seven-puzzle-types', 'hider-room-access']
+}));
 
 function makeCode() {
   return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
 function cleanText(value, maxLength) {
-  return String(value || '')
-    .replace(/[<>]/g, '')
-    .trim()
-    .slice(0, maxLength);
+  return String(value || '').replace(/[<>]/g, '').trim().slice(0, maxLength);
 }
 
 function safeCallback(callback, result) {
-  if (typeof callback === 'function') {
-    callback(result);
-  }
+  if (typeof callback === 'function') callback(result);
 }
 
-function createDoors() {
-  return DOOR_DEFINITIONS.map(door => ({
-    ...door,
-    opened: false
-  }));
+function shuffle(items) {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function normalizeSettings(input = {}, old = DEFAULT_SETTINGS) {
+  const mapMode = input.mapMode === 'shuffle'
+    ? 'shuffle'
+    : (input.mapMode === 'increase' ? 'increase' : old.mapMode);
+
+  const count = Number(input.roomCount);
+  const roomCount = [5, 6, 8, 10].includes(count) ? count : old.roomCount;
+  const puzzleType = PUZZLE_TYPES.includes(input.puzzleType)
+    ? input.puzzleType
+    : old.puzzleType;
+
+  return { mapMode, roomCount, puzzleType };
+}
+
+const ROOM_SPOTS = [
+  { id: 'north-west', x: 3, side: 'south', name: 'اتاق شمال غربی' },
+  { id: 'north-mid-left', x: 8, side: 'south', name: 'اتاق شمالی ۲' },
+  { id: 'north-mid-right', x: 14, side: 'south', name: 'اتاق شمالی ۳' },
+  { id: 'north-east', x: 19, side: 'south', name: 'اتاق شمال شرقی' },
+  { id: 'south-west', x: 3, side: 'north', name: 'اتاق جنوب غربی' },
+  { id: 'south-mid-left', x: 8, side: 'north', name: 'اتاق جنوبی ۲' },
+  { id: 'south-mid-right', x: 14, side: 'north', name: 'اتاق جنوبی ۳' },
+  { id: 'south-east', x: 19, side: 'north', name: 'اتاق جنوب شرقی' },
+  { id: 'west', x: 11, side: 'east', name: 'اتاق غربی' },
+  { id: 'east', x: 11, side: 'west', name: 'اتاق شرقی' },
+  { id: 'west-upper', x: 3, y: 7, side: 'east', name: 'اتاق غربی بالا' },
+  { id: 'west-lower', x: 3, y: 15, side: 'east', name: 'اتاق غربی پایین' },
+  { id: 'east-upper', x: 19, y: 7, side: 'west', name: 'اتاق شرقی بالا' },
+  { id: 'east-lower', x: 19, y: 15, side: 'west', name: 'اتاق شرقی پایین' }
+];
+
+function buildMaze(settings, previousSignature = '') {
+  const grid = Array.from({ length: SIZE }, () => Array(SIZE).fill('#'));
+
+  let chosen = settings.mapMode === 'shuffle'
+    ? shuffle(ROOM_SPOTS).slice(0, settings.roomCount)
+    : ROOM_SPOTS.slice(0, settings.roomCount);
+
+  if (settings.mapMode === 'shuffle' && previousSignature) {
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const signature = chosen.map(s => s.id).sort().join('|');
+      if (signature !== previousSignature) break;
+      chosen = shuffle(ROOM_SPOTS).slice(0, settings.roomCount);
+    }
+  }
+
+  const doors = [];
+  const roomCells = [];
+
+  const carve = (x, y, tile = '.') => {
+    if (
+      x >= 0 && y >= 0 &&
+      x < SIZE && y < SIZE &&
+      grid[y][x] !== 'R'
+    ) {
+      grid[y][x] = tile;
+    }
+  };
+
+  for (let x = 5; x <= 17; x++) carve(x, 11);
+  for (let y = 5; y <= 17; y++) carve(11, y);
+
+  chosen.forEach((spot, index) => {
+    let x0, y0, dx, dy, doorX, doorY, corridorX, corridorY;
+
+    if (spot.side === 'south') {
+      x0 = spot.x - 2;
+      y0 = 1;
+      doorX = spot.x;
+      doorY = 5;
+      corridorX = doorX;
+      corridorY = 6;
+
+      for (let y = 2; y <= 4; y++) {
+        for (let x = x0 + 1; x <= x0 + 3; x++) {
+          grid[y][x] = 'R';
+        }
+      }
+
+      for (let x = doorX - 1; x <= doorX + 1; x++) {
+        grid[5][x] = '#';
+      }
+
+      grid[doorY][doorX] = 'D';
+
+      for (let y = 6; y <= 11; y++) carve(doorX, y);
+
+      for (let x = Math.min(doorX, 11); x <= Math.max(doorX, 11); x++) {
+        carve(x, 11);
+      }
+
+    } else if (spot.side === 'north') {
+      x0 = spot.x - 2;
+      y0 = 17;
+      doorX = spot.x;
+      doorY = 17;
+      corridorX = doorX;
+      corridorY = 16;
+
+      for (let y = 18; y <= 20; y++) {
+        for (let x = x0 + 1; x <= x0 + 3; x++) {
+          grid[y][x] = 'R';
+        }
+      }
+
+      for (let x = doorX - 1; x <= doorX + 1; x++) {
+        grid[17][x] = '#';
+      }
+
+      grid[doorY][doorX] = 'D';
+
+      for (let y = 11; y <= 16; y++) carve(doorX, y);
+
+      for (let x = Math.min(doorX, 11); x <= Math.max(doorX, 11); x++) {
+        carve(x, 11);
+      }
+
+    } else if (spot.side === 'east') {
+      const cy = spot.y || 11;
+      doorX = 5;
+      doorY = cy;
+
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let x = 2; x <= 4; x++) {
+          grid[y][x] = 'R';
+        }
+      }
+
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        grid[y][5] = '#';
+      }
+
+      grid[doorY][doorX] = 'D';
+
+      for (let x = 6; x <= 11; x++) carve(x, cy);
+
+    } else {
+      const cy = spot.y || 11;
+      doorX = 17;
+      doorY = cy;
+
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let x = 18; x <= 20; x++) {
+          grid[y][x] = 'R';
+        }
+      }
+
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        grid[y][17] = '#';
+      }
+
+      grid[doorY][doorX] = 'D';
+
+      for (let x = 11; x <= 16; x++) carve(x, cy);
+    }
+
+    const roomId = `room-${index + 1}`;
+    const cells = [];
+
+    if (spot.side === 'south') {
+      for (let y = 2; y <= 4; y++) {
+        for (let x = spot.x - 1; x <= spot.x + 1; x++) {
+          cells.push({ x, y });
+        }
+      }
+    } else if (spot.side === 'north') {
+      for (let y = 18; y <= 20; y++) {
+        for (let x = spot.x - 1; x <= spot.x + 1; x++) {
+          cells.push({ x, y });
+        }
+      }
+    } else if (spot.side === 'east') {
+      const cy = spot.y || 11;
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let x = 2; x <= 4; x++) {
+          cells.push({ x, y });
+        }
+      }
+    } else {
+      const cy = spot.y || 11;
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let x = 18; x <= 20; x++) {
+          cells.push({ x, y });
+        }
+      }
+    }
+
+    roomCells.push({ roomId, cells });
+
+    doors.push({
+      id: `door-${index + 1}`,
+      roomId,
+      x: doorX,
+      y: doorY,
+      name: spot.name,
+      opened: false
+    });
+  });
+
+  return {
+    layout: grid.map(row => row.join('')),
+    doors,
+    roomCells,
+    signature: chosen.map(s => s.id).sort().join('|')
+  };
+}
+
+function createMap(room) {
+  const map = buildMaze(room.settings, room.lastMapSignature || '');
+  room.maze = map.layout;
+  room.doors = map.doors;
+  room.roomCells = map.roomCells;
+  room.lastMapSignature = map.signature;
 }
 
 function roomPublic(room) {
@@ -83,6 +270,7 @@ function roomPublic(room) {
     name: room.name,
     hostId: room.hostId,
     phase: room.phase,
+
     players: [...room.players.values()].map(player => ({
       id: player.id,
       name: player.name,
@@ -90,29 +278,36 @@ function roomPublic(room) {
       isSeeker: player.id === room.seekerId,
       found: player.found
     })),
+
     seekerId: room.seekerId,
     secondsLeft: room.secondsLeft,
     round: room.round,
     boardSize: SIZE,
+    settings: room.settings,
+
     maze: {
-      layout: MAZE,
-      doors: room.doors
+      layout: room.maze,
+      doors: room.doors.map(d => ({
+        id: d.id,
+        roomId: d.roomId,
+        x: d.x,
+        y: d.y,
+        name: d.name,
+        opened: d.opened
+      }))
     }
   };
 }
 
 function publicRooms() {
   return [...rooms.values()]
-    .filter(room =>
-      room.phase === 'waiting' &&
-      room.players.size < MAX_PLAYERS
-    )
-    .map(room => ({
-      code: room.code,
-      name: room.name,
-      playerCount: room.players.size,
+    .filter(r => r.phase === 'waiting' && r.players.size < MAX_PLAYERS)
+    .map(r => ({
+      code: r.code,
+      name: r.name,
+      playerCount: r.players.size,
       capacity: MAX_PLAYERS,
-      hostName: room.players.get(room.hostId)?.name || 'میزبان'
+      hostName: r.players.get(r.hostId)?.name || 'میزبان'
     }));
 }
 
@@ -169,89 +364,181 @@ function startClock(room, seconds, onDone) {
 }
 
 function isDoorAt(room, x, y) {
-  return room.doors.find(door =>
-    door.x === x && door.y === y
-  );
+  return room.doors.find(d => d.x === x && d.y === y);
 }
 
-function isWalkable(room, x, y) {
-  if (
-    x < 0 || y < 0 ||
-    x >= SIZE || y >= SIZE
-  ) return false;
+function isWalkable(room, x, y, isSeeker) {
+  if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return false;
 
-  const cell = MAZE[y][x];
+  const tile = room.maze[y][x];
 
-  if (cell === '#') return false;
+  if (tile === '#') return false;
 
-  if (cell === 'D') {
+  if (tile === 'D') {
     const door = isDoorAt(room, x, y);
-    return !!door && door.opened;
+    return !!door && (isSeeker ? door.opened : true);
   }
 
-  return cell === '.';
+  if (tile === 'R') {
+    const group = room.roomCells.find(r =>
+      r.cells.some(c => c.x === x && c.y === y)
+    );
+
+    if (!group) return false;
+
+    const door = room.doors.find(d => d.roomId === group.roomId);
+    return !!door && (isSeeker ? door.opened : true);
+  }
+
+  return tile === '.';
 }
 
-function randomCell(except = []) {
+function randomCell(room, except = []) {
   const available = [];
 
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
-      if (MAZE[y][x] !== '.') continue;
-
-      const occupied = except.some(pos =>
-        pos.x === x && pos.y === y
-      );
-
-      if (!occupied) available.push({ x, y });
+      if (room.maze[y][x] !== '.') continue;
+      if (!except.some(p => p.x === x && p.y === y)) {
+        available.push({ x, y });
+      }
     }
   }
 
-  if (!available.length) {
-    return { x: 2, y: 2 };
-  }
-
-  return available[Math.floor(Math.random() * available.length)];
+  return available.length
+    ? available[Math.floor(Math.random() * available.length)]
+    : { x: 11, y: 11 };
 }
 
 function resetDoors(room) {
-  room.doors = createDoors();
+  room.doors.forEach(d => {
+    d.opened = false;
+  });
   room.challenges.clear();
 }
 
-function makeQuestion() {
-  const type = Math.floor(Math.random() * 4);
+const QUESTION_BANK = {
+  animals: [
+    {
+      q: 'کدام حیوان پستاندار تخم‌گذار است؟',
+      a: 'پلاتیپوس',
+      options: ['پلاتیپوس', 'شیر', 'دلفین', 'اسب']
+    },
+    {
+      q: 'کدام جانور به تغییر رنگ بدن مشهور است؟',
+      a: 'آفتاب‌پرست',
+      options: ['آفتاب‌پرست', 'فیل', 'گرگ', 'گورخر']
+    }
+  ],
 
-  let a;
-  let b;
-  let answer;
-  let symbol;
+  planets: [
+    {
+      q: 'بزرگ‌ترین سیاره منظومه شمسی کدام است؟',
+      a: 'مشتری',
+      options: ['مریخ', 'زمین', 'مشتری', 'زهره']
+    },
+    {
+      q: 'کدام سیاره به سیاره سرخ معروف است؟',
+      a: 'مریخ',
+      options: ['مریخ', 'زحل', 'نپتون', 'عطارد']
+    }
+  ],
 
-  if (type === 0) {
-    a = Math.floor(Math.random() * 40) + 10;
-    b = Math.floor(Math.random() * 40) + 10;
-    answer = a + b;
-    symbol = '+';
-  } else if (type === 1) {
-    a = Math.floor(Math.random() * 40) + 30;
-    b = Math.floor(Math.random() * 25) + 5;
-    answer = a - b;
-    symbol = '−';
-  } else if (type === 2) {
-    a = Math.floor(Math.random() * 9) + 2;
-    b = Math.floor(Math.random() * 9) + 2;
-    answer = a * b;
-    symbol = '×';
-  } else {
-    b = Math.floor(Math.random() * 9) + 2;
-    answer = Math.floor(Math.random() * 9) + 2;
-    a = b * answer;
-    symbol = '÷';
+  ai: [
+    {
+      q: 'یادگیری ماشین بیشتر برای چه کاری استفاده می‌شود؟',
+      a: 'یافتن الگو',
+      options: ['یافتن الگو', 'شارژ باتری', 'ساخت فلز', 'تولید اکسیژن']
+    },
+    {
+      q: 'کدام مورد نمونه‌ای از هوش مصنوعی است؟',
+      a: 'تشخیص گفتار',
+      options: ['تشخیص گفتار', 'چرخ‌دنده ساده', 'لامپ خاموش', 'خط‌کش']
+    }
+  ],
+
+  geology: [
+    {
+      q: 'سنگی که از سردشدن مواد مذاب تشکیل می‌شود چه نام دارد؟',
+      a: 'آذرین',
+      options: ['آذرین', 'رسوبی', 'دگرگونی', 'آهکی']
+    },
+    {
+      q: 'کدام لایه زمین در مرکز قرار دارد؟',
+      a: 'هسته',
+      options: ['پوسته', 'گوشته', 'هسته', 'جو']
+    }
+  ],
+
+  football: [
+    {
+      q: 'هر تیم فوتبال در شروع مسابقه چند بازیکن در زمین دارد؟',
+      a: '۱۱',
+      options: ['۹', '۱۰', '۱۱', '۱۲']
+    },
+    {
+      q: 'مدت زمان معمول بازی فوتبال بدون وقت اضافه چند دقیقه است؟',
+      a: '۹۰',
+      options: ['۶۰', '۷۵', '۹۰', '۱۲۰']
+    }
+  ]
+};
+
+function makeChallenge(type) {
+  if (type === 'math') {
+    const a = 12 + Math.floor(Math.random() * 29);
+    const b = 3 + Math.floor(Math.random() * 18);
+    const op = Math.random() > 0.5 ? '+' : '×';
+
+    const answer = op === '+'
+      ? a + b
+      : (a % 9 + 2) * (b % 8 + 2);
+
+    const question = op === '+'
+      ? `${a} + ${b} = ؟`
+      : `${a % 9 + 2} × ${b % 8 + 2} = ؟`;
+
+    return {
+      question,
+      answer: String(answer),
+      kind: 'text'
+    };
   }
 
+  if (type === 'visual') {
+    const code = ['315', '427', '582', '641'][
+      Math.floor(Math.random() * 4)
+    ];
+
+    const symbols = {
+      '1': '🔵',
+      '2': '🟢',
+      '3': '🔺',
+      '4': '🟡',
+      '5': '⭐',
+      '6': '🟣',
+      '7': '🟠',
+      '8': '🔷'
+    };
+
+    const hint = `راهنما: 🔺=۳، 🔵=۱، ⭐=۵. نمادها را به همان ترتیب بخوان: 🔵 🔺 ⭐`;
+
+    return {
+      question: hint,
+      answer: '135',
+      kind: 'visual',
+      visual: true
+    };
+  }
+
+  const bank = QUESTION_BANK[type] || QUESTION_BANK.animals;
+  const item = bank[Math.floor(Math.random() * bank.length)];
+
   return {
-    question: `${a} ${symbol} ${b} = ؟`,
-    answer
+    question: item.q,
+    answer: item.a,
+    options: item.options,
+    kind: 'choice'
   };
 }
 
@@ -261,23 +548,27 @@ function requestDoor(socket, data = {}, callback) {
   if (!room || room.phase !== 'searching') {
     return safeCallback(callback, {
       ok: false,
-      error: 'در زمان جست‌وجو می‌توانی درها را باز کنی.'
+      error: 'فقط در زمان جست‌وجو می‌توانی معمای در را حل کنی.'
     });
   }
 
   if (socket.id !== room.seekerId) {
     return safeCallback(callback, {
       ok: false,
-      error: 'فقط دنبال‌کننده می‌تواند در را باز کند.'
+      error: 'مخفی‌شونده برای ورود به اتاق نیازی به حل معما ندارد؛ فقط جست‌وجوگر باید معما را حل کند.'
     });
   }
 
   const player = room.players.get(socket.id);
-  if (!player || !player.pos) return;
 
-  const x = Number(data.x);
-  const y = Number(data.y);
-  const door = isDoorAt(room, x, y);
+  if (!player?.pos) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'موقعیت بازیکن مشخص نیست.'
+    });
+  }
+
+  const door = isDoorAt(room, Number(data.x), Number(data.y));
 
   if (!door) {
     return safeCallback(callback, {
@@ -289,24 +580,22 @@ function requestDoor(socket, data = {}, callback) {
   if (door.opened) {
     return safeCallback(callback, {
       ok: false,
-      error: 'این در قبلاً باز شده است.'
+      error: 'این در قبلاً برای جست‌وجوگر باز شده است.'
     });
   }
 
-  const distance =
+  if (
     Math.abs(player.pos.x - door.x) +
-    Math.abs(player.pos.y - door.y);
-
-  if (distance !== 1) {
+    Math.abs(player.pos.y - door.y) !== 1
+  ) {
     return safeCallback(callback, {
       ok: false,
-      error: 'برای بازکردن در باید کنار آن باشی.'
+      error: 'برای حل معما باید کنار در بایستی.'
     });
   }
 
-  const existing = [...room.challenges.values()].find(challenge =>
-    challenge.playerId === socket.id &&
-    challenge.expiresAt > Date.now()
+  const existing = [...room.challenges.values()].find(c =>
+    c.playerId === socket.id && c.expiresAt > Date.now()
   );
 
   if (existing) {
@@ -316,26 +605,27 @@ function requestDoor(socket, data = {}, callback) {
     });
   }
 
-  const math = makeQuestion();
-  const challengeId = crypto.randomBytes(8).toString('hex');
+  const puzzle = makeChallenge(room.settings.puzzleType);
+  const id = crypto.randomBytes(8).toString('hex');
 
-  const challenge = {
-    id: challengeId,
+  room.challenges.set(id, {
+    id,
     playerId: socket.id,
     doorId: door.id,
-    answer: math.answer,
+    answer: puzzle.answer,
     attempts: 0,
-    expiresAt: Date.now() + 30000
-  };
-
-  room.challenges.set(challengeId, challenge);
+    expiresAt: Date.now() + 45000
+  });
 
   socket.emit('maze:door:challenge', {
-    id: challengeId,
+    id,
     doorId: door.id,
     doorName: door.name,
-    question: math.question,
-    expiresIn: 30
+    type: room.settings.puzzleType,
+    question: puzzle.question,
+    options: puzzle.options || null,
+    visual: !!puzzle.visual,
+    expiresIn: 45
   });
 
   safeCallback(callback, { ok: true });
@@ -344,16 +634,18 @@ function requestDoor(socket, data = {}, callback) {
 function answerDoor(socket, data = {}, callback) {
   const room = rooms.get(socket.data.roomCode);
 
-  if (!room) {
+  if (
+    !room ||
+    room.phase !== 'searching' ||
+    socket.id !== room.seekerId
+  ) {
     return safeCallback(callback, {
       ok: false,
-      error: 'اتاق پیدا نشد.'
+      error: 'فقط جست‌وجوگر در زمان جست‌وجو می‌تواند معما را پاسخ دهد.'
     });
   }
 
-  const challenge = room.challenges.get(
-    String(data.challengeId || '')
-  );
+  const challenge = room.challenges.get(String(data.challengeId || ''));
 
   if (!challenge || challenge.playerId !== socket.id) {
     return safeCallback(callback, {
@@ -364,23 +656,23 @@ function answerDoor(socket, data = {}, callback) {
 
   if (Date.now() > challenge.expiresAt) {
     room.challenges.delete(challenge.id);
-
     return safeCallback(callback, {
       ok: false,
-      error: 'زمان پاسخ‌گویی تمام شده است.'
+      error: 'زمان پاسخ‌گویی تمام شد.'
     });
   }
 
-  const answer = Number(data.answer);
+  const answer = cleanText(data.answer, 40)
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .toLocaleLowerCase('fa');
 
-  if (!Number.isFinite(answer)) {
-    return safeCallback(callback, {
-      ok: false,
-      error: 'پاسخ عددی وارد کن.'
-    });
-  }
+  const expected = String(challenge.answer)
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .toLocaleLowerCase('fa');
 
-  if (answer !== challenge.answer) {
+  if (answer !== expected) {
     challenge.attempts++;
 
     if (challenge.attempts >= 3) {
@@ -395,14 +687,12 @@ function answerDoor(socket, data = {}, callback) {
 
     return safeCallback(callback, {
       ok: false,
-      error: 'پاسخ اشتباه است. دوباره تلاش کن.',
+      error: 'پاسخ درست نیست. دوباره تلاش کن.',
       attemptsLeft: 3 - challenge.attempts
     });
   }
 
-  const door = room.doors.find(item =>
-    item.id === challenge.doorId
-  );
+  const door = room.doors.find(d => d.id === challenge.doorId);
 
   if (!door) {
     room.challenges.delete(challenge.id);
@@ -426,7 +716,7 @@ function answerDoor(socket, data = {}, callback) {
 
   safeCallback(callback, {
     ok: true,
-    message: 'در با موفقیت باز شد!'
+    message: 'در برای جست‌وجوگر باز شد!'
   });
 }
 
@@ -440,6 +730,7 @@ function beginRound(room, requestedSeeker = null) {
   }
 
   stopClock(room);
+  createMap(room);
   resetDoors(room);
 
   room.round++;
@@ -456,7 +747,7 @@ function beginRound(room, requestedSeeker = null) {
 
   for (const player of players) {
     player.found = false;
-    player.pos = randomCell(used);
+    player.pos = randomCell(room, used);
     used.push(player.pos);
   }
 
@@ -487,17 +778,16 @@ function beginRound(room, requestedSeeker = null) {
       if (!rooms.has(room.code)) return;
 
       const candidates = [...room.players.values()]
-        .filter(player => player.id !== room.seekerId);
+        .filter(p => p.id !== room.seekerId);
 
-      const next = candidates.length
+      room.nextSeekerId = candidates.length
         ? candidates[Math.floor(Math.random() * candidates.length)].id
         : null;
 
       room.phase = 'roundEnd';
-      room.nextSeekerId = next;
 
       io.to(room.code).emit('round:timeout', {
-        nextSeekerId: next
+        nextSeekerId: room.nextSeekerId
       });
 
       emitRoom(room);
@@ -506,31 +796,28 @@ function beginRound(room, requestedSeeker = null) {
 }
 
 function leaveRoom(socket, notify) {
-  const roomCode = socket.data.roomCode;
-  const room = rooms.get(roomCode);
+  const code = socket.data.roomCode;
+  const room = rooms.get(code);
 
   if (!room) return;
 
-  const leavingPlayer = room.players.get(socket.id);
-  const leavingName = leavingPlayer?.name || 'بازیکن';
+  const leaving = room.players.get(socket.id);
   const wasSeeker = room.seekerId === socket.id;
 
   room.players.delete(socket.id);
 
-  for (const [id, challenge] of room.challenges) {
-    if (challenge.playerId === socket.id) {
-      room.challenges.delete(id);
-    }
+  for (const [id, c] of room.challenges) {
+    if (c.playerId === socket.id) room.challenges.delete(id);
   }
 
-  socket.leave(roomCode);
+  socket.leave(code);
   socket.data.roomCode = null;
 
   if (notify) socket.emit('room:left');
 
-  if (room.players.size === 0) {
+  if (!room.players.size) {
     stopClock(room);
-    rooms.delete(roomCode);
+    rooms.delete(code);
     updateRoomList();
     return;
   }
@@ -539,8 +826,8 @@ function leaveRoom(socket, notify) {
     room.hostId = room.players.keys().next().value;
   }
 
-  io.to(roomCode).emit('chat:system', {
-    text: `${leavingName} از اتاق خارج شد.`
+  io.to(code).emit('chat:system', {
+    text: `${leaving?.name || 'بازیکن'} از اتاق خارج شد.`
   });
 
   if (wasSeeker && room.phase !== 'waiting') {
@@ -548,9 +835,9 @@ function leaveRoom(socket, notify) {
     room.phase = 'roundEnd';
     room.nextSeekerId = [...room.players.keys()][0];
 
-    io.to(room.code).emit(
+    io.to(code).emit(
       'game:notice',
-      'دنبال‌کننده از اتاق خارج شد. میزبان می‌تواند دور بعد را شروع کند.'
+      'دنبال‌کننده خارج شد. میزبان می‌تواند دور بعد را شروع کند.'
     );
   }
 
@@ -573,7 +860,7 @@ io.on('connection', socket => {
     }
 
     const name = cleanText(data.name, 18);
-    let roomName = cleanText(data.roomName, 30);
+    const roomName = cleanText(data.roomName, 30) || `اتاق ${name || 'بازی'}`;
 
     if (!name) {
       return safeCallback(callback, {
@@ -582,15 +869,13 @@ io.on('connection', socket => {
       });
     }
 
-    if (!roomName) roomName = `اتاق ${name}`;
-
-    let roomCode;
+    let code;
     do {
-      roomCode = makeCode();
-    } while (rooms.has(roomCode));
+      code = makeCode();
+    } while (rooms.has(code));
 
     const room = {
-      code: roomCode,
+      code,
       name: roomName,
       hostId: socket.id,
       players: new Map(),
@@ -600,10 +885,15 @@ io.on('connection', socket => {
       round: 0,
       secondsLeft: 0,
       clock: null,
-      doors: createDoors(),
+      settings: { ...DEFAULT_SETTINGS },
+      maze: [],
+      doors: [],
+      roomCells: [],
       challenges: new Map(),
       chatHistory: []
     };
+
+    createMap(room);
 
     room.players.set(socket.id, {
       id: socket.id,
@@ -614,27 +904,19 @@ io.on('connection', socket => {
       lastChatAt: 0
     });
 
-    rooms.set(roomCode, room);
+    rooms.set(code, room);
+    socket.join(code);
+    socket.data.roomCode = code;
 
-    socket.join(roomCode);
-    socket.data.roomCode = roomCode;
-
-    safeCallback(callback, {
-      ok: true,
-      code: roomCode
-    });
-
+    safeCallback(callback, { ok: true, code });
     emitRoom(room);
     socket.emit('chat:history', room.chatHistory);
   });
 
   socket.on('room:join', (data = {}, callback) => {
-    const roomCode = String(data.code || '')
-      .trim()
-      .toUpperCase();
-
+    const code = String(data.code || '').trim().toUpperCase();
     const name = cleanText(data.name, 18);
-    const room = rooms.get(roomCode);
+    const room = rooms.get(code);
 
     if (socket.data.roomCode) {
       return safeCallback(callback, {
@@ -680,19 +962,41 @@ io.on('connection', socket => {
       lastChatAt: 0
     });
 
-    socket.join(roomCode);
-    socket.data.roomCode = roomCode;
+    socket.join(code);
+    socket.data.roomCode = code;
 
-    safeCallback(callback, {
-      ok: true,
-      code: roomCode
-    });
-
+    safeCallback(callback, { ok: true, code });
     emitRoom(room);
     socket.emit('chat:history', room.chatHistory);
 
-    io.to(roomCode).emit('chat:system', {
+    io.to(code).emit('chat:system', {
       text: `${name} وارد اتاق شد.`
+    });
+  });
+
+  socket.on('room:settings', (data = {}, callback) => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if (!room || socket.id !== room.hostId) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'فقط میزبان می‌تواند تنظیمات را تغییر دهد.'
+      });
+    }
+
+    if (!['waiting', 'roundEnd'].includes(room.phase)) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'تنظیمات فقط قبل از شروع یا بین دورها قابل تغییر است.'
+      });
+    }
+
+    room.settings = normalizeSettings(data, room.settings);
+    emitRoom(room);
+
+    safeCallback(callback, {
+      ok: true,
+      settings: room.settings
     });
   });
 
@@ -715,9 +1019,9 @@ io.on('connection', socket => {
       });
     }
 
-    const message = cleanText(data.text, MAX_CHAT_LENGTH);
+    const text = cleanText(data.text, MAX_CHAT_LENGTH);
 
-    if (!message) {
+    if (!text) {
       return safeCallback(callback, {
         ok: false,
         error: 'پیام خالی است.'
@@ -729,26 +1033,25 @@ io.on('connection', socket => {
     if (now - player.lastChatAt < 900) {
       return safeCallback(callback, {
         ok: false,
-        error: 'برای ارسال پیام بعدی کمی صبر کن.'
+        error: 'برای پیام بعدی کمی صبر کن.'
       });
     }
 
     player.lastChatAt = now;
 
-    const chatMessage = {
+    const item = {
       name: player.name,
-      text: message,
+      text,
       time: now
     };
 
-    room.chatHistory.push(chatMessage);
+    room.chatHistory.push(item);
 
     if (room.chatHistory.length > 50) {
       room.chatHistory.shift();
     }
 
-    io.to(room.code).emit('chat:message', chatMessage);
-
+    io.to(room.code).emit('chat:message', item);
     safeCallback(callback, { ok: true });
   });
 
@@ -774,9 +1077,7 @@ io.on('connection', socket => {
   socket.on('player:move', (data = {}) => {
     const room = rooms.get(socket.data.roomCode);
 
-    if (!room || !['hiding', 'searching'].includes(room.phase)) {
-      return;
-    }
+    if (!room || !['hiding', 'searching'].includes(room.phase)) return;
 
     const player = room.players.get(socket.id);
 
@@ -799,35 +1100,32 @@ io.on('connection', socket => {
     const nx = player.pos.x + dx;
     const ny = player.pos.y + dy;
 
-    if (!isWalkable(room, nx, ny)) return;
+    if (!isWalkable(room, nx, ny, isSeeker)) return;
 
-    const seekerPlayer = room.players.get(room.seekerId);
+    const seeker = room.players.get(room.seekerId);
 
     if (
       room.phase === 'hiding' &&
-      seekerPlayer &&
-      seekerPlayer.pos &&
-      socket.id !== room.seekerId &&
-      seekerPlayer.pos.x === nx &&
-      seekerPlayer.pos.y === ny
+      seeker?.pos &&
+      seeker.pos.x === nx &&
+      seeker.pos.y === ny
     ) return;
 
     player.pos = { x: nx, y: ny };
 
     if (room.phase === 'searching' && isSeeker) {
-      const caught = [...room.players.values()].find(other =>
-        other.id !== room.seekerId &&
-        !other.found &&
-        other.pos &&
-        other.pos.x === nx &&
-        other.pos.y === ny
+      const caught = [...room.players.values()].find(p =>
+        p.id !== room.seekerId &&
+        !p.found &&
+        p.pos &&
+        p.pos.x === nx &&
+        p.pos.y === ny
       );
 
       if (caught) {
         caught.found = true;
         room.nextSeekerId = caught.id;
         room.phase = 'roundEnd';
-
         stopClock(room);
 
         io.to(room.code).emit('player:found', {
@@ -862,11 +1160,15 @@ io.on('connection', socket => {
     beginRound(room, room.nextSeekerId);
   });
 
-  socket.on('room:leave', () => leaveRoom(socket, true));
+  socket.on('room:leave', () => {
+    leaveRoom(socket, true);
+  });
 
-  socket.on('disconnect', () => leaveRoom(socket, false));
+  socket.on('disconnect', () => {
+    leaveRoom(socket, false);
+  });
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Hide and Seek server listening on ${PORT}`);
+  console.log(`Hide and Seek server v4.0 listening on ${PORT}`);
 });
