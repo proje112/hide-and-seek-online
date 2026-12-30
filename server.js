@@ -15,33 +15,30 @@ const io = new Server(server, {
 const PORT = process.env.PORT || 3000;
 const rooms = new Map();
 
-const MAX_PLAYERS = 8;
 const SIZE = 9;
+const MAX_PLAYERS = 8;
 const HIDE_SECONDS = 15;
 const ROUND_SECONDS = 180;
 const MAX_CHAT_LENGTH = 250;
 
-// # دیوار
-// . مسیر قابل عبور
-// D در قفل‌شده
-
+// # دیوار، . مسیر، D در قفل‌شده
 const MAZE = [
   '#########',
   '#...#...#',
-  '#...D...#',
   '#...#...#',
+  '#...D...#',
   '#D.....D#',
-  '#...#...#',
   '#...D...#',
+  '#...#...#',
   '#...#...#',
   '#########'
 ];
 
-const DOOR_POSITIONS = [
-  { x: 4, y: 2, name: 'در شمالی' },
-  { x: 1, y: 4, name: 'در غربی' },
-  { x: 7, y: 4, name: 'در شرقی' },
-  { x: 4, y: 6, name: 'در جنوبی' }
+const DOOR_DEFINITIONS = [
+  { id: 'north', x: 4, y: 3, name: 'در شمالی' },
+  { id: 'west', x: 1, y: 4, name: 'در غربی' },
+  { id: 'east', x: 7, y: 4, name: 'در شرقی' },
+  { id: 'south', x: 4, y: 5, name: 'در جنوبی' }
 ];
 
 app.use(express.static(path.join(__dirname, 'public')));
@@ -50,12 +47,13 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     game: 'قایم‌باشک آنلاین',
-    version: '3.0',
-    map: 'multi-room'
+    version: '3.1',
+    map: 'multi-room',
+    features: ['rooms', 'chat', 'maze', 'puzzles']
   });
 });
 
-function code() {
+function makeCode() {
   return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
 
@@ -66,30 +64,17 @@ function cleanText(value, maxLength) {
     .slice(0, maxLength);
 }
 
-function doorKey(x, y) {
-  return `${x},${y}`;
+function safeCallback(callback, result) {
+  if (typeof callback === 'function') {
+    callback(result);
+  }
 }
 
 function createDoors() {
-  const doors = {};
-
-  for (const door of DOOR_POSITIONS) {
-    doors[doorKey(door.x, door.y)] = false;
-  }
-
-  return doors;
-}
-
-function mazePublic(room) {
-  return {
-    layout: MAZE,
-    doors: DOOR_POSITIONS.map(door => ({
-      x: door.x,
-      y: door.y,
-      name: door.name,
-      open: !!room.doors[doorKey(door.x, door.y)]
-    }))
-  };
+  return DOOR_DEFINITIONS.map(door => ({
+    ...door,
+    opened: false
+  }));
 }
 
 function roomPublic(room) {
@@ -98,20 +83,21 @@ function roomPublic(room) {
     name: room.name,
     hostId: room.hostId,
     phase: room.phase,
-
-    players: [...room.players.values()].map(p => ({
-      id: p.id,
-      name: p.name,
-      ready: p.ready,
-      isSeeker: p.id === room.seekerId,
-      found: p.found
+    players: [...room.players.values()].map(player => ({
+      id: player.id,
+      name: player.name,
+      ready: player.ready,
+      isSeeker: player.id === room.seekerId,
+      found: player.found
     })),
-
     seekerId: room.seekerId,
     secondsLeft: room.secondsLeft,
     round: room.round,
     boardSize: SIZE,
-    maze: mazePublic(room)
+    maze: {
+      layout: MAZE,
+      doors: room.doors
+    }
   };
 }
 
@@ -124,7 +110,6 @@ function publicRooms() {
     .map(room => ({
       code: room.code,
       name: room.name,
-      players: room.players.size,
       playerCount: room.players.size,
       capacity: MAX_PLAYERS,
       hostName: room.players.get(room.hostId)?.name || 'میزبان'
@@ -141,46 +126,26 @@ function emitRoom(room) {
 }
 
 function emitPositions(room) {
-  for (const p of room.players.values()) {
+  for (const player of room.players.values()) {
     const visible = [...room.players.values()]
-      .filter(q =>
-        q.found ||
-        q.id === room.seekerId ||
-        q.id === p.id
+      .filter(other =>
+        other.found ||
+        other.id === room.seekerId ||
+        other.id === player.id
       )
-      .map(q => ({
-        id: q.id,
-        pos: q.pos,
-        found: q.found
+      .map(other => ({
+        id: other.id,
+        pos: other.pos,
+        found: other.found
       }));
 
-    io.to(p.id).emit('game:positions', {
+    io.to(player.id).emit('game:positions', {
       visible,
-      ownId: p.id,
+      ownId: player.id,
       phase: room.phase,
       boardSize: SIZE
     });
   }
-}
-
-function randomCell(except = []) {
-  const available = [];
-
-  for (let y = 0; y < SIZE; y++) {
-    for (let x = 0; x < SIZE; x++) {
-      if (MAZE[y][x] !== '.') continue;
-
-      if (except.some(p => p.x === x && p.y === y)) {
-        continue;
-      }
-
-      available.push({ x, y });
-    }
-  }
-
-  if (!available.length) return { x: 2, y: 2 };
-
-  return available[Math.floor(Math.random() * available.length)];
 }
 
 function stopClock(room) {
@@ -203,9 +168,266 @@ function startClock(room, seconds, onDone) {
   }, 1000);
 }
 
+function isDoorAt(room, x, y) {
+  return room.doors.find(door =>
+    door.x === x && door.y === y
+  );
+}
+
+function isWalkable(room, x, y) {
+  if (
+    x < 0 || y < 0 ||
+    x >= SIZE || y >= SIZE
+  ) return false;
+
+  const cell = MAZE[y][x];
+
+  if (cell === '#') return false;
+
+  if (cell === 'D') {
+    const door = isDoorAt(room, x, y);
+    return !!door && door.opened;
+  }
+
+  return cell === '.';
+}
+
+function randomCell(except = []) {
+  const available = [];
+
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      if (MAZE[y][x] !== '.') continue;
+
+      const occupied = except.some(pos =>
+        pos.x === x && pos.y === y
+      );
+
+      if (!occupied) available.push({ x, y });
+    }
+  }
+
+  if (!available.length) {
+    return { x: 2, y: 2 };
+  }
+
+  return available[Math.floor(Math.random() * available.length)];
+}
+
 function resetDoors(room) {
   room.doors = createDoors();
   room.challenges.clear();
+}
+
+function makeQuestion() {
+  const type = Math.floor(Math.random() * 4);
+
+  let a;
+  let b;
+  let answer;
+  let symbol;
+
+  if (type === 0) {
+    a = Math.floor(Math.random() * 40) + 10;
+    b = Math.floor(Math.random() * 40) + 10;
+    answer = a + b;
+    symbol = '+';
+  } else if (type === 1) {
+    a = Math.floor(Math.random() * 40) + 30;
+    b = Math.floor(Math.random() * 25) + 5;
+    answer = a - b;
+    symbol = '−';
+  } else if (type === 2) {
+    a = Math.floor(Math.random() * 9) + 2;
+    b = Math.floor(Math.random() * 9) + 2;
+    answer = a * b;
+    symbol = '×';
+  } else {
+    b = Math.floor(Math.random() * 9) + 2;
+    answer = Math.floor(Math.random() * 9) + 2;
+    a = b * answer;
+    symbol = '÷';
+  }
+
+  return {
+    question: `${a} ${symbol} ${b} = ؟`,
+    answer
+  };
+}
+
+function requestDoor(socket, data = {}, callback) {
+  const room = rooms.get(socket.data.roomCode);
+
+  if (!room || room.phase !== 'searching') {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'در زمان جست‌وجو می‌توانی درها را باز کنی.'
+    });
+  }
+
+  if (socket.id !== room.seekerId) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'فقط دنبال‌کننده می‌تواند در را باز کند.'
+    });
+  }
+
+  const player = room.players.get(socket.id);
+  if (!player || !player.pos) return;
+
+  const x = Number(data.x);
+  const y = Number(data.y);
+  const door = isDoorAt(room, x, y);
+
+  if (!door) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'این در معتبر نیست.'
+    });
+  }
+
+  if (door.opened) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'این در قبلاً باز شده است.'
+    });
+  }
+
+  const distance =
+    Math.abs(player.pos.x - door.x) +
+    Math.abs(player.pos.y - door.y);
+
+  if (distance !== 1) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'برای بازکردن در باید کنار آن باشی.'
+    });
+  }
+
+  const existing = [...room.challenges.values()].find(challenge =>
+    challenge.playerId === socket.id &&
+    challenge.expiresAt > Date.now()
+  );
+
+  if (existing) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'ابتدا معمای قبلی را پاسخ بده.'
+    });
+  }
+
+  const math = makeQuestion();
+  const challengeId = crypto.randomBytes(8).toString('hex');
+
+  const challenge = {
+    id: challengeId,
+    playerId: socket.id,
+    doorId: door.id,
+    answer: math.answer,
+    attempts: 0,
+    expiresAt: Date.now() + 30000
+  };
+
+  room.challenges.set(challengeId, challenge);
+
+  socket.emit('maze:door:challenge', {
+    id: challengeId,
+    doorId: door.id,
+    doorName: door.name,
+    question: math.question,
+    expiresIn: 30
+  });
+
+  safeCallback(callback, { ok: true });
+}
+
+function answerDoor(socket, data = {}, callback) {
+  const room = rooms.get(socket.data.roomCode);
+
+  if (!room) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'اتاق پیدا نشد.'
+    });
+  }
+
+  const challenge = room.challenges.get(
+    String(data.challengeId || '')
+  );
+
+  if (!challenge || challenge.playerId !== socket.id) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'معما معتبر نیست یا منقضی شده است.'
+    });
+  }
+
+  if (Date.now() > challenge.expiresAt) {
+    room.challenges.delete(challenge.id);
+
+    return safeCallback(callback, {
+      ok: false,
+      error: 'زمان پاسخ‌گویی تمام شده است.'
+    });
+  }
+
+  const answer = Number(data.answer);
+
+  if (!Number.isFinite(answer)) {
+    return safeCallback(callback, {
+      ok: false,
+      error: 'پاسخ عددی وارد کن.'
+    });
+  }
+
+  if (answer !== challenge.answer) {
+    challenge.attempts++;
+
+    if (challenge.attempts >= 3) {
+      room.challenges.delete(challenge.id);
+
+      return safeCallback(callback, {
+        ok: false,
+        error: 'سه بار اشتباه پاسخ دادی. دوباره کنار در تلاش کن.',
+        closed: true
+      });
+    }
+
+    return safeCallback(callback, {
+      ok: false,
+      error: 'پاسخ اشتباه است. دوباره تلاش کن.',
+      attemptsLeft: 3 - challenge.attempts
+    });
+  }
+
+  const door = room.doors.find(item =>
+    item.id === challenge.doorId
+  );
+
+  if (!door) {
+    room.challenges.delete(challenge.id);
+
+    return safeCallback(callback, {
+      ok: false,
+      error: 'در پیدا نشد.'
+    });
+  }
+
+  door.opened = true;
+  room.challenges.delete(challenge.id);
+
+  io.to(room.code).emit('maze:door:opened', {
+    doorId: door.id,
+    doorName: door.name
+  });
+
+  emitRoom(room);
+  emitPositions(room);
+
+  safeCallback(callback, {
+    ok: true,
+    message: 'در با موفقیت باز شد!'
+  });
 }
 
 function beginRound(room, requestedSeeker = null) {
@@ -213,10 +435,12 @@ function beginRound(room, requestedSeeker = null) {
 
   if (players.length < 2) {
     room.phase = 'waiting';
-    stopClock(room);
     emitRoom(room);
     return;
   }
+
+  stopClock(room);
+  resetDoors(room);
 
   room.round++;
   room.phase = 'hiding';
@@ -226,23 +450,20 @@ function beginRound(room, requestedSeeker = null) {
       ? requestedSeeker
       : players[Math.floor(Math.random() * players.length)].id;
 
-  room.lastFoundId = null;
-  room.foundIds = new Set();
-
-  resetDoors(room);
+  room.nextSeekerId = null;
 
   const used = [];
 
-  for (const p of players) {
-    p.found = false;
-    p.pos = randomCell(used);
-    used.push(p.pos);
+  for (const player of players) {
+    player.found = false;
+    player.pos = randomCell(used);
+    used.push(player.pos);
   }
 
   io.to(room.code).emit('round:started', {
     round: room.round,
     seekerId: room.seekerId,
-    phase: room.phase,
+    phase: 'hiding',
     seconds: HIDE_SECONDS
   });
 
@@ -266,7 +487,7 @@ function beginRound(room, requestedSeeker = null) {
       if (!rooms.has(room.code)) return;
 
       const candidates = [...room.players.values()]
-        .filter(p => p.id !== room.seekerId);
+        .filter(player => player.id !== room.seekerId);
 
       const next = candidates.length
         ? candidates[Math.floor(Math.random() * candidates.length)].id
@@ -274,7 +495,6 @@ function beginRound(room, requestedSeeker = null) {
 
       room.phase = 'roundEnd';
       room.nextSeekerId = next;
-      room.challenges.clear();
 
       io.to(room.code).emit('round:timeout', {
         nextSeekerId: next
@@ -284,499 +504,6 @@ function beginRound(room, requestedSeeker = null) {
     });
   });
 }
-
-// بررسی معتبر بودن خانه نقشه
-function isWalkable(room, x, y) {
-  if (
-    !Number.isInteger(x) ||
-    !Number.isInteger(y) ||
-    x < 0 ||
-    y < 0 ||
-    x >= SIZE ||
-    y >= SIZE
-  ) {
-    return false;
-  }
-
-  const tile = MAZE[y][x];
-
-  if (tile === '#') return false;
-
-  if (tile === 'D') {
-    return !!room.doors[doorKey(x, y)];
-  }
-
-  return tile === '.';
-}
-
-function adjacent(a, b) {
-  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
-}
-
-// ساخت معمای ریاضی
-function createMathQuestion() {
-  const operations = ['+', '-', '*', '/'];
-  const operation = operations[
-    Math.floor(Math.random() * operations.length)
-  ];
-
-  let a, b, answer;
-
-  if (operation === '+') {
-    a = 12 + Math.floor(Math.random() * 39);
-    b = 8 + Math.floor(Math.random() * 31);
-    answer = a + b;
-  }
-
-  if (operation === '-') {
-    a = 30 + Math.floor(Math.random() * 50);
-    b = 5 + Math.floor(Math.random() * 25);
-
-    if (b > a) [a, b] = [b, a];
-
-    answer = a - b;
-  }
-
-  if (operation === '*') {
-    a = 3 + Math.floor(Math.random() * 9);
-    b = 4 + Math.floor(Math.random() * 9);
-    answer = a * b;
-  }
-
-  if (operation === '/') {
-    b = 2 + Math.floor(Math.random() * 9);
-    answer = 3 + Math.floor(Math.random() * 12);
-    a = b * answer;
-  }
-
-  return {
-    question: `${a} ${operation} ${b} = ؟`,
-    answer
-  };
-}
-
-function requestDoor(socket, data = {}, cb = () => {}) {
-  const room = rooms.get(socket.data.roomCode);
-
-  if (!room || room.phase !== 'searching') {
-    return cb({ ok: false, error: 'در حال حاضر امکان بازکردن در وجود ندارد.' });
-  }
-
-  if (socket.id !== room.seekerId) {
-    return cb({ ok: false, error: 'فقط دنبال‌کننده می‌تواند درها را باز کند.' });
-  }
-
-  const player = room.players.get(socket.id);
-
-  if (!player || !player.pos) {
-    return cb({ ok: false, error: 'موقعیت بازیکن مشخص نیست.' });
-  }
-
-  const x = Number(data.x);
-  const y = Number(data.y);
-  const key = doorKey(x, y);
-
-  const door = DOOR_POSITIONS.find(d => d.x === x && d.y === y);
-
-  if (!door) {
-    return cb({ ok: false, error: 'این در وجود ندارد.' });
-  }
-
-  if (!adjacent(player.pos, { x, y })) {
-    return cb({ ok: false, error: 'برای بازکردن در باید کنار آن باشی.' });
-  }
-
-  if (room.doors[key]) {
-    return cb({ ok: false, error: 'این در قبلاً باز شده است.' });
-  }
-
-  const existing = room.challenges.get(socket.id);
-
-  if (existing && existing.expiresAt > Date.now()) {
-    return cb({ ok: false, error: 'ابتدا معمای قبلی را پاسخ بده.' });
-  }
-
-  const math = createMathQuestion();
-  const challengeId = crypto.randomBytes(12).toString('hex');
-
-  room.challenges.set(socket.id, {
-    id: challengeId,
-    answer: math.answer,
-    doorKey: key,
-    expiresAt: Date.now() + 30000,
-    attempts: 0
-  });
-
-  socket.emit('maze:door:challenge', {
-    id: challengeId,
-    x,
-    y,
-    doorName: door.name,
-    question: math.question,
-    expiresIn: 30
-  });
-
-  cb({ ok: true });
-}
-
-function answerDoor(socket, data = {}, cb = () => {}) {
-  const room = rooms.get(socket.data.roomCode);
-
-  if (!room || room.phase !== 'searching') {
-    return cb({ ok: false, error: 'بازی در وضعیت مناسب نیست.' });
-  }
-
-  if (socket.id !== room.seekerId) {
-    return cb({ ok: false, error: 'فقط دنبال‌کننده می‌تواند پاسخ دهد.' });
-  }
-
-  const challenge = room.challenges.get(socket.id);
-
-  if (!challenge || challenge.id !== String(data.id || '')) {
-    return cb({ ok: false, error: 'معما معتبر نیست.' });
-  }
-
-  if (Date.now() > challenge.expiresAt) {
-    room.challenges.delete(socket.id);
-    socket.emit('maze:door:result', {
-      ok: false,
-      message: 'زمان پاسخ‌گویی تمام شد.'
-    });
-    return cb({ ok: false, error: 'زمان معما تمام شده است.' });
-  }
-
-  const answer = Number(data.answer);
-
-  if (!Number.isSafeInteger(answer)) {
-    return cb({ ok: false, error: 'پاسخ باید عدد صحیح باشد.' });
-  }
-
-  if (answer !== challenge.answer) {
-    challenge.attempts++;
-
-    const remaining = 3 - challenge.attempts;
-
-    if (remaining <= 0) {
-      room.challenges.delete(socket.id);
-
-      socket.emit('maze:door:result', {
-        ok: false,
-        message: 'تعداد تلاش‌ها تمام شد. دوباره درخواست معما بده.'
-      });
-    } else {
-      socket.emit('maze:door:result', {
-        ok: false,
-        message: 'پاسخ اشتباه است.',
-        attemptsLeft: remaining
-      });
-    }
-
-    return cb({ ok: false, error: 'پاسخ اشتباه است.' });
-  }
-
-  const key = challenge.doorKey;
-  room.challenges.delete(socket.id);
-
-  if (!Object.prototype.hasOwnProperty.call(room.doors, key)) {
-    return cb({ ok: false, error: 'در معتبر نیست.' });
-  }
-
-  room.doors[key] = true;
-
-  const [x, y] = key.split(',').map(Number);
-  const door = DOOR_POSITIONS.find(d => d.x === x && d.y === y);
-
-  io.to(room.code).emit('maze:door:opened', {
-    x,
-    y,
-    name: door?.name || 'در',
-    openedBy: room.players.get(socket.id)?.name || 'دنبال‌کننده'
-  });
-
-  socket.emit('maze:door:result', {
-    ok: true,
-    message: 'آفرین! در باز شد.'
-  });
-
-  emitRoom(room);
-  emitPositions(room);
-
-  cb({ ok: true });
-}
-
-io.on('connection', socket => {
-  socket.emit('rooms:list', publicRooms());
-
-  socket.on('rooms:get', () => {
-    socket.emit('rooms:list', publicRooms());
-  });
-
-  socket.on('room:create', ({ name, roomName }, cb = () => {}) => {
-    name = cleanText(name, 18);
-    roomName = cleanText(roomName, 30);
-
-    if (!name) {
-      return cb({ ok: false, error: 'نام بازیکن را وارد کن.' });
-    }
-
-    if (socket.data.roomCode) {
-      return cb({ ok: false, error: 'ابتدا از اتاق فعلی خارج شو.' });
-    }
-
-    if (!roomName) roomName = `اتاق ${name}`;
-
-    let roomCode;
-
-    do {
-      roomCode = code();
-    } while (rooms.has(roomCode));
-
-    const room = {
-      code: roomCode,
-      name: roomName,
-      hostId: socket.id,
-      players: new Map(),
-      phase: 'waiting',
-      seekerId: null,
-      nextSeekerId: null,
-      round: 0,
-      secondsLeft: 0,
-      clock: null,
-      foundIds: new Set(),
-      chatHistory: [],
-      doors: createDoors(),
-      challenges: new Map()
-    };
-
-    room.players.set(socket.id, {
-      id: socket.id,
-      name,
-      ready: true,
-      found: false,
-      pos: null,
-      lastChatAt: 0
-    });
-
-    rooms.set(roomCode, room);
-
-    socket.join(roomCode);
-    socket.data.roomCode = roomCode;
-
-    cb({ ok: true, code: roomCode, name: roomName });
-
-    emitRoom(room);
-    socket.emit('chat:history', room.chatHistory);
-  });
-
-  socket.on('room:join', ({ code: rawCode, name }, cb = () => {}) => {
-    const roomCode = String(rawCode || '').trim().toUpperCase();
-    const nameClean = cleanText(name, 18);
-    const room = rooms.get(roomCode);
-
-    if (!nameClean) {
-      return cb({ ok: false, error: 'نام بازیکن را وارد کن.' });
-    }
-
-    if (!room) {
-      return cb({ ok: false, error: 'اتاق پیدا نشد.' });
-    }
-
-    if (socket.data.roomCode) {
-      return cb({ ok: false, error: 'ابتدا از اتاق فعلی خارج شو.' });
-    }
-
-    if (room.players.size >= MAX_PLAYERS) {
-      return cb({ ok: false, error: 'ظرفیت اتاق پر شده است.' });
-    }
-
-    if (room.phase !== 'waiting') {
-      return cb({ ok: false, error: 'بازی این اتاق شروع شده است.' });
-    }
-
-    room.players.set(socket.id, {
-      id: socket.id,
-      name: nameClean,
-      ready: true,
-      found: false,
-      pos: null,
-      lastChatAt: 0
-    });
-
-    socket.join(roomCode);
-    socket.data.roomCode = roomCode;
-
-    cb({ ok: true, code: roomCode, name: room.name });
-
-    emitRoom(room);
-    socket.emit('chat:history', room.chatHistory);
-
-    io.to(roomCode).emit('chat:system', {
-      text: `${nameClean} وارد اتاق شد.`
-    });
-  });
-
-  // چت متنی
-  socket.on('chat:send', ({ text }, cb = () => {}) => {
-    const room = rooms.get(socket.data.roomCode);
-
-    if (!room) {
-      return cb({ ok: false, error: 'در اتاق نیستی.' });
-    }
-
-    const player = room.players.get(socket.id);
-
-    if (!player) {
-      return cb({ ok: false, error: 'بازیکن پیدا نشد.' });
-    }
-
-    const message = cleanText(text, MAX_CHAT_LENGTH);
-
-    if (!message) {
-      return cb({ ok: false, error: 'پیام خالی است.' });
-    }
-
-    const now = Date.now();
-
-    if (now - player.lastChatAt < 900) {
-      return cb({ ok: false, error: 'برای ارسال پیام بعدی کمی صبر کن.' });
-    }
-
-    player.lastChatAt = now;
-
-    const chatMessage = {
-      name: player.name,
-      text: message,
-      time: now
-    };
-
-    room.chatHistory.push(chatMessage);
-
-    if (room.chatHistory.length > 50) {
-      room.chatHistory.shift();
-    }
-
-    io.to(room.code).emit('chat:message', chatMessage);
-    cb({ ok: true });
-  });
-
-  // شروع بازی
-  socket.on('game:start', () => {
-    const room = rooms.get(socket.data.roomCode);
-
-    if (
-      !room ||
-      socket.id !== room.hostId ||
-      room.phase !== 'waiting'
-    ) return;
-
-    if (room.players.size < 2) {
-      return socket.emit('game:error', 'برای شروع حداقل دو بازیکن لازم است.');
-    }
-
-    beginRound(room);
-  });
-
-  // حرکت بازیکن
-  socket.on('player:move', ({ dx, dy } = {}) => {
-    const room = rooms.get(socket.data.roomCode);
-
-    if (!room || !['hiding', 'searching'].includes(room.phase)) {
-      return;
-    }
-
-    const player = room.players.get(socket.id);
-
-    if (!player || player.found || !player.pos) return;
-
-    const isSeeker = socket.id === room.seekerId;
-
-    if (room.phase === 'hiding' && isSeeker) return;
-    if (room.phase === 'searching' && !isSeeker) return;
-
-    dx = Number(dx);
-    dy = Number(dy);
-
-    if (
-      !Number.isInteger(dx) ||
-      !Number.isInteger(dy) ||
-      Math.abs(dx) + Math.abs(dy) !== 1
-    ) {
-      return;
-    }
-
-    const nx = player.pos.x + dx;
-    const ny = player.pos.y + dy;
-
-    // دیوار و در بسته قابل عبور نیستند
-    if (!isWalkable(room, nx, ny)) return;
-
-    const seekerPlayer = room.players.get(room.seekerId);
-
-    if (
-      room.phase === 'hiding' &&
-      seekerPlayer &&
-      seekerPlayer.pos &&
-      socket.id !== room.seekerId &&
-      seekerPlayer.pos.x === nx &&
-      seekerPlayer.pos.y === ny
-    ) {
-      return;
-    }
-
-    player.pos = { x: nx, y: ny };
-
-    if (room.phase === 'searching' && isSeeker) {
-      const caught = [...room.players.values()].find(p =>
-        p.id !== room.seekerId &&
-        !p.found &&
-        p.pos &&
-        p.pos.x === nx &&
-        p.pos.y === ny
-      );
-
-      if (caught) {
-        caught.found = true;
-        room.lastFoundId = caught.id;
-        room.nextSeekerId = caught.id;
-        room.phase = 'roundEnd';
-
-        stopClock(room);
-        room.challenges.clear();
-
-        io.to(room.code).emit('player:found', {
-          foundId: caught.id,
-          foundName: caught.name,
-          nextSeekerId: caught.id
-        });
-      }
-    }
-
-    emitPositions(room);
-    emitRoom(room);
-  });
-
-  // درخواست معمای در
-  socket.on('maze:door:request', requestDoor);
-
-  // ارسال پاسخ معما
-  socket.on('maze:door:answer', answerDoor);
-
-  socket.on('game:nextRound', () => {
-    const room = rooms.get(socket.data.roomCode);
-
-    if (
-      !room ||
-      socket.id !== room.hostId ||
-      room.phase !== 'roundEnd'
-    ) return;
-
-    beginRound(room, room.nextSeekerId);
-  });
-
-  socket.on('room:leave', () => leaveRoom(socket, true));
-
-  socket.on('disconnect', () => leaveRoom(socket, false));
-});
 
 function leaveRoom(socket, notify) {
   const roomCode = socket.data.roomCode;
@@ -789,7 +516,12 @@ function leaveRoom(socket, notify) {
   const wasSeeker = room.seekerId === socket.id;
 
   room.players.delete(socket.id);
-  room.challenges.delete(socket.id);
+
+  for (const [id, challenge] of room.challenges) {
+    if (challenge.playerId === socket.id) {
+      room.challenges.delete(id);
+    }
+  }
 
   socket.leave(roomCode);
   socket.data.roomCode = null;
@@ -811,34 +543,329 @@ function leaveRoom(socket, notify) {
     text: `${leavingName} از اتاق خارج شد.`
   });
 
-  if (room.players.size < 2 && room.phase !== 'waiting') {
-    stopClock(room);
-    room.phase = 'waiting';
-    room.seekerId = null;
-    room.nextSeekerId = null;
-    room.secondsLeft = 0;
-    room.challenges.clear();
-    resetDoors(room);
-
-    io.to(roomCode).emit(
-      'game:notice',
-      'تعداد بازیکنان کافی نیست. منتظر بازیکن جدید بمانید.'
-    );
-  } else if (wasSeeker && room.phase !== 'waiting') {
+  if (wasSeeker && room.phase !== 'waiting') {
     stopClock(room);
     room.phase = 'roundEnd';
     room.nextSeekerId = [...room.players.keys()][0];
-    room.challenges.clear();
 
     io.to(room.code).emit(
       'game:notice',
-      'دنبال‌کننده از اتاق خارج شد. دور بعد را شروع کنید.'
+      'دنبال‌کننده از اتاق خارج شد. میزبان می‌تواند دور بعد را شروع کند.'
     );
   }
 
   emitRoom(room);
-  emitPositions(room);
 }
+
+io.on('connection', socket => {
+  socket.emit('rooms:list', publicRooms());
+
+  socket.on('rooms:get', () => {
+    socket.emit('rooms:list', publicRooms());
+  });
+
+  socket.on('room:create', (data = {}, callback) => {
+    if (socket.data.roomCode) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'ابتدا از اتاق فعلی خارج شو.'
+      });
+    }
+
+    const name = cleanText(data.name, 18);
+    let roomName = cleanText(data.roomName, 30);
+
+    if (!name) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'نام بازیکن را وارد کن.'
+      });
+    }
+
+    if (!roomName) roomName = `اتاق ${name}`;
+
+    let roomCode;
+    do {
+      roomCode = makeCode();
+    } while (rooms.has(roomCode));
+
+    const room = {
+      code: roomCode,
+      name: roomName,
+      hostId: socket.id,
+      players: new Map(),
+      phase: 'waiting',
+      seekerId: null,
+      nextSeekerId: null,
+      round: 0,
+      secondsLeft: 0,
+      clock: null,
+      doors: createDoors(),
+      challenges: new Map(),
+      chatHistory: []
+    };
+
+    room.players.set(socket.id, {
+      id: socket.id,
+      name,
+      ready: true,
+      found: false,
+      pos: null,
+      lastChatAt: 0
+    });
+
+    rooms.set(roomCode, room);
+
+    socket.join(roomCode);
+    socket.data.roomCode = roomCode;
+
+    safeCallback(callback, {
+      ok: true,
+      code: roomCode
+    });
+
+    emitRoom(room);
+    socket.emit('chat:history', room.chatHistory);
+  });
+
+  socket.on('room:join', (data = {}, callback) => {
+    const roomCode = String(data.code || '')
+      .trim()
+      .toUpperCase();
+
+    const name = cleanText(data.name, 18);
+    const room = rooms.get(roomCode);
+
+    if (socket.data.roomCode) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'ابتدا از اتاق فعلی خارج شو.'
+      });
+    }
+
+    if (!name) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'نام بازیکن را وارد کن.'
+      });
+    }
+
+    if (!room) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'اتاق پیدا نشد.'
+      });
+    }
+
+    if (room.phase !== 'waiting') {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'بازی این اتاق شروع شده است.'
+      });
+    }
+
+    if (room.players.size >= MAX_PLAYERS) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'ظرفیت اتاق پر شده است.'
+      });
+    }
+
+    room.players.set(socket.id, {
+      id: socket.id,
+      name,
+      ready: true,
+      found: false,
+      pos: null,
+      lastChatAt: 0
+    });
+
+    socket.join(roomCode);
+    socket.data.roomCode = roomCode;
+
+    safeCallback(callback, {
+      ok: true,
+      code: roomCode
+    });
+
+    emitRoom(room);
+    socket.emit('chat:history', room.chatHistory);
+
+    io.to(roomCode).emit('chat:system', {
+      text: `${name} وارد اتاق شد.`
+    });
+  });
+
+  socket.on('chat:send', (data = {}, callback) => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if (!room) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'در اتاق نیستی.'
+      });
+    }
+
+    const player = room.players.get(socket.id);
+
+    if (!player) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'بازیکن پیدا نشد.'
+      });
+    }
+
+    const message = cleanText(data.text, MAX_CHAT_LENGTH);
+
+    if (!message) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'پیام خالی است.'
+      });
+    }
+
+    const now = Date.now();
+
+    if (now - player.lastChatAt < 900) {
+      return safeCallback(callback, {
+        ok: false,
+        error: 'برای ارسال پیام بعدی کمی صبر کن.'
+      });
+    }
+
+    player.lastChatAt = now;
+
+    const chatMessage = {
+      name: player.name,
+      text: message,
+      time: now
+    };
+
+    room.chatHistory.push(chatMessage);
+
+    if (room.chatHistory.length > 50) {
+      room.chatHistory.shift();
+    }
+
+    io.to(room.code).emit('chat:message', chatMessage);
+
+    safeCallback(callback, { ok: true });
+  });
+
+  socket.on('game:start', () => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if (
+      !room ||
+      socket.id !== room.hostId ||
+      room.phase !== 'waiting'
+    ) return;
+
+    if (room.players.size < 2) {
+      return socket.emit(
+        'game:error',
+        'برای شروع حداقل دو بازیکن لازم است.'
+      );
+    }
+
+    beginRound(room);
+  });
+
+  socket.on('player:move', (data = {}) => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if (!room || !['hiding', 'searching'].includes(room.phase)) {
+      return;
+    }
+
+    const player = room.players.get(socket.id);
+
+    if (!player || player.found || !player.pos) return;
+
+    const isSeeker = socket.id === room.seekerId;
+
+    if (room.phase === 'hiding' && isSeeker) return;
+    if (room.phase === 'searching' && !isSeeker) return;
+
+    const dx = Number(data.dx);
+    const dy = Number(data.dy);
+
+    if (
+      !Number.isInteger(dx) ||
+      !Number.isInteger(dy) ||
+      Math.abs(dx) + Math.abs(dy) !== 1
+    ) return;
+
+    const nx = player.pos.x + dx;
+    const ny = player.pos.y + dy;
+
+    if (!isWalkable(room, nx, ny)) return;
+
+    const seekerPlayer = room.players.get(room.seekerId);
+
+    if (
+      room.phase === 'hiding' &&
+      seekerPlayer &&
+      seekerPlayer.pos &&
+      socket.id !== room.seekerId &&
+      seekerPlayer.pos.x === nx &&
+      seekerPlayer.pos.y === ny
+    ) return;
+
+    player.pos = { x: nx, y: ny };
+
+    if (room.phase === 'searching' && isSeeker) {
+      const caught = [...room.players.values()].find(other =>
+        other.id !== room.seekerId &&
+        !other.found &&
+        other.pos &&
+        other.pos.x === nx &&
+        other.pos.y === ny
+      );
+
+      if (caught) {
+        caught.found = true;
+        room.nextSeekerId = caught.id;
+        room.phase = 'roundEnd';
+
+        stopClock(room);
+
+        io.to(room.code).emit('player:found', {
+          foundId: caught.id,
+          foundName: caught.name,
+          nextSeekerId: caught.id
+        });
+      }
+    }
+
+    emitPositions(room);
+    emitRoom(room);
+  });
+
+  socket.on('maze:door:request', (data, callback) => {
+    requestDoor(socket, data, callback);
+  });
+
+  socket.on('maze:door:answer', (data, callback) => {
+    answerDoor(socket, data, callback);
+  });
+
+  socket.on('game:nextRound', () => {
+    const room = rooms.get(socket.data.roomCode);
+
+    if (
+      !room ||
+      socket.id !== room.hostId ||
+      room.phase !== 'roundEnd'
+    ) return;
+
+    beginRound(room, room.nextSeekerId);
+  });
+
+  socket.on('room:leave', () => leaveRoom(socket, true));
+
+  socket.on('disconnect', () => leaveRoom(socket, false));
+});
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Hide and Seek server listening on ${PORT}`);
